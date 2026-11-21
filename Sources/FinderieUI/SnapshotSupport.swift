@@ -77,6 +77,10 @@ public enum SnapshotSupport {
         model.settings.tab = prep ? .prep : .zip
     }
 
+    public static func show(_ model: AppModel, tab: AppTab) {
+        model.settings.tab = tab
+    }
+
     public static func setConvertTab(_ model: AppModel) {
         model.settings.tab = .convert
     }

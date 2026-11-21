@@ -60,28 +60,28 @@ func render(_ name: String, width: CGFloat? = nil, _ makeView: () -> some View) 
     }
 }
 
-/// 탭은 창의 제목 막대에 있어서, 스냅샷에서는 제목 막대 모양을 흉내 내 위에 붙인다.
+/// 창은 NavigationSplitView라 테두리 없는 창에 그대로 그리면 툴바가 빠진다.
+/// 스냅샷에서는 사이드바 + 제목 막대 흉내 + 도구 화면을 직접 이어 붙인다.
 @MainActor
 func snapWindow(_ model: AppModel) -> some View {
-    VStack(spacing: 0) {
-        HStack {
-            Spacer()
-            TabSwitcher(model: model)
-            Spacer()
-        }
-        .overlay(alignment: .trailing) {
-            HStack(spacing: 14) {
-                Image(systemName: "clock")
-                Image(systemName: "gearshape")
-            }
-            .foregroundStyle(.secondary)
-            .padding(.trailing, 16)
-        }
-        .frame(height: 52)
+    HStack(alignment: .top, spacing: 0) {
+        SidebarView(model: model)
+            .frame(width: 190)
+            .frame(maxHeight: .infinity)
         Divider()
-        MainView(model: model).padding(.top, 12)
+        VStack(spacing: 0) {
+            HStack {
+                Text(model.settings.tab.title).font(.headline)
+                Spacer()
+                Image(systemName: "gearshape").foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            Divider()
+            ToolDetail(model: model).padding(.top, 12)
+        }
+        .frame(width: 460)
     }
-    .frame(width: 460)
 }
 
 MainActor.assumeIsolated {
@@ -204,6 +204,22 @@ MainActor.assumeIsolated {
             render("l5-\(label)") { snapWindow(l5) }
         }
     }
+
+    // H1. 최근 작업 (도구 세 가지, 그중 하나는 결과가 지워져서 돋보기가 흐리다)
+    let h1 = AppModel(loadsHistory: false)
+    SnapshotSupport.addHistory(h1, name: "홍보 자료 (줄임)", tool: "shrink", detail: "줄이기 · 84.2 MB → 21.7 MB",
+                               path: work.path, minutesAgo: 2)
+    SnapshotSupport.addHistory(h1, name: "형식 바꾼 사진", tool: "convert", detail: "사진 변환 · JPG 12장",
+                               path: "/없는 경로/형식 바꾼 사진", minutesAgo: 45)
+    SnapshotSupport.addHistory(h1, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
+                               path: work.path, minutesAgo: 60 * 26)
+    SnapshotSupport.show(h1, tab: .history)
+    render("h1-history") { snapWindow(h1) }
+
+    // H2. 최근 작업이 비었을 때
+    let h2 = AppModel(loadsHistory: false)
+    SnapshotSupport.show(h2, tab: .history)
+    render("h2-history-empty") { snapWindow(h2) }
 
     guard FileManager.default.fileExists(atPath: folder.path) else { return }
 

@@ -73,7 +73,7 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 
 파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows로 보낼 준비** / **용량 줄이기** / **사진 형식 바꾸기** / **압축** / **풀기**(ZIP을 골랐을 때).
 압축은 지금 설정(한글 이름 방식, 속도)대로 바로 하고, 풀기는 미리보기 없이 기본 풀 위치에 푼다.
-창은 압축 탭으로 바뀌어 진행 카드와 완료·실패 카드를 보여 준다. 고른 파일이 사라졌거나 확장 요청을 확인할 수 없으면 경고를 띄운다.
+창은 사이드바의 압축 · 풀기 화면으로 바뀌어 진행 카드와 완료·실패 카드를 보여 준다. 고른 파일이 사라졌거나 확장 요청을 확인할 수 없으면 경고를 띄운다.
 
 - 메뉴 맨 위에 나오는 항목은 Finder 확장(`Extension/`, 앱 안의 `FinderieExtension.appex`)이 넣는다.
   처음 한 번 시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램 → Finderie(파일 제공자)에서 켠다.
@@ -98,7 +98,7 @@ zsh windows-test/make_shrink_fixture.sh <폴더>     # 사진·영상·PDF·문�
 |---|---|
 | `Sources/ZipCore` | ZIP 읽기/쓰기, 병렬 압축, 인코딩 처리 |
 | `Sources/Finderie` | 앱 진입점 (창, 설정 창, Dock으로 연 파일) |
-| `Sources/FinderieUI` | 화면과 상태 모델: 놓는 칸, ZIP 미리보기, 작업 대기열·카드, 최근 기록, 설정 |
+| `Sources/FinderieUI` | 화면과 상태 모델: 사이드바, 놓는 칸, ZIP 미리보기, 작업 대기열·카드, 최근 작업 화면, 설정 |
 | `Sources/FinderieSnap` | 화면 확인 도구: 실제 작업을 돌려 각 상태를 PNG로 그린다 (`finderie-snap <출력> <작업 폴더>`) |
 | `Sources/FinderieCLI` | 시험용 명령줄 도구 (`finderie-cli zip/unzip/list`) |
 | `Sources/ConvertCore` | 사진 형식 바꾸기 (ImageIO, SVG는 AppKit, WebP 저장은 libwebp) |

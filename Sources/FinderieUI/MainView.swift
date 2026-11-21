@@ -3,10 +3,50 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZipCore
 
-/// Finderie 메인 창의 내용. 상태(기다림 · 미리보기 · 작업 중 · 완료 · 오류)에 따라 구성이 바뀐다.
+/// Finderie 메인 창: 왼쪽 사이드바에서 도구를 고르고, 오른쪽에 그 도구 화면을 보여 준다.
 public struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
+    @State private var columns: NavigationSplitViewVisibility = .all
+
+    /// 사이드바 폭. 도구 화면은 460으로 고정이라, 창 폭도 사이드바를 접었는지에 따라 정해 둔다.
+    /// (오른쪽 칸은 폭을 얼마든지 늘릴 수 있어서, 정해 두지 않으면 창이 기본 크기로 넓게 열린다)
+    static let sidebarWidth: CGFloat = 190
+
+    public init(model: AppModel) {
+        self.model = model
+        self.settings = model.settings
+    }
+
+    public var body: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            SidebarView(model: model)
+                .navigationSplitViewColumnWidth(min: Self.sidebarWidth, ideal: Self.sidebarWidth, max: Self.sidebarWidth)
+        } detail: {
+            ToolDetail(model: model)
+                .navigationTitle(settings.tab.title)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        SettingsLink {
+                            Image(systemName: "gearshape")
+                        }
+                        .help("설정")
+                        .accessibilityLabel("설정")
+                    }
+                }
+        }
+        .frame(width: columns == .detailOnly ? ToolDetail.width : Self.sidebarWidth + ToolDetail.width)
+    }
+}
+
+/// 고른 도구의 화면. 상태(기다림 · 미리보기 · 작업 중 · 완료 · 오류)에 따라 구성이 바뀐다.
+/// 창 전체가 아니라 이 화면이 파일을 받는다 (최근 작업 화면은 받지 않는다).
+public struct ToolDetail: View {
+    @ObservedObject var model: AppModel
+    @ObservedObject var settings: AppSettings
+
+    /// 도구 화면의 폭 (사이드바를 넣기 전 창 폭 그대로)
+    static let width: CGFloat = 460
 
     public init(model: AppModel) {
         self.model = model
@@ -15,7 +55,9 @@ public struct MainView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if settings.tab == .prep {
+            if settings.tab == .history {
+                HistoryScreen(model: model)
+            } else if settings.tab == .prep {
                 PrepScreen(model: model)
             } else if settings.tab == .shrink {
                 ShrinkScreen(model: model)
@@ -45,24 +87,13 @@ public struct MainView: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 20)
-        .frame(width: 460)
+        .frame(width: Self.width)
+        // 내용이 짧은 화면에서도 사이드바 줄과 묶음 제목이 잘리지 않을 높이
+        .frame(minHeight: 360, alignment: .top)
         .onDrop(of: [.fileURL], delegate: FileDropDelegate(model: model))
         .animation(.snappy(duration: 0.25), value: model.jobs.map(\.id))
         .animation(.snappy(duration: 0.2), value: settings.tab)
         .animation(.snappy(duration: 0.2), value: model.isDropTargeted)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                TabSwitcher(model: model)
-            }
-            ToolbarItemGroup(placement: .primaryAction) {
-                HistoryButton(model: model)
-                SettingsLink {
-                    Image(systemName: "gearshape")
-                }
-                .help("설정")
-                .accessibilityLabel("설정")
-            }
-        }
     }
 }
 
@@ -221,105 +252,6 @@ struct FileDropDelegate: DropDelegate {
             var found: [(Int, URL)] = []
             for await (i, url) in group { if let url { found.append((i, url)) } }
             return found.sorted { $0.0 < $1.0 }.map(\.1)
-        }
-    }
-}
-
-// MARK: - 탭
-
-/// 제목 막대 가운데의 화면 고르기. 일하는 중에는 바꿀 수 없다.
-public struct TabSwitcher: View {
-    @ObservedObject var model: AppModel
-    @ObservedObject var settings: AppSettings
-
-    public init(model: AppModel) {
-        self.model = model
-        self.settings = model.settings
-    }
-
-    public var body: some View {
-        Picker("화면", selection: $settings.tab) {
-            ForEach(AppTab.allCases.filter { $0 != .history }) { Text($0.title).tag($0) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .disabled(model.isToolBusy)
-    }
-}
-
-// MARK: - 최근 기록
-
-struct HistoryRow: View {
-    let item: HistoryItem
-    @ObservedObject var model: AppModel
-
-    private var exists: Bool { FileManager.default.fileExists(atPath: item.path) }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: item.isCompress ? "doc.zipper" : "folder")
-                .font(.body.weight(.medium))
-                .foregroundStyle(item.isCompress ? Theme.accent : .secondary)
-                .frame(width: 24, height: 24)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                Text("\(item.detail) · \(Fmt.relative(item.date))").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 4)
-            IconButton(systemName: "magnifyingglass", label: "Finder에서 보기") {
-                model.reveal(URL(fileURLWithPath: item.path))
-            }
-            .disabled(!exists)
-            .opacity(exists ? 1 : 0.35)
-        }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .frame(height: 52)
-    }
-}
-
-/// 도구 막대의 시계 버튼: 최근 기록 전체를 보여 준다.
-struct HistoryButton: View {
-    @ObservedObject var model: AppModel
-    @State private var shown = false
-
-    var body: some View {
-        Button {
-            shown.toggle()
-        } label: {
-            Image(systemName: "clock")
-        }
-        .help("최근 작업")
-        .accessibilityLabel("최근 작업")
-        .popover(isPresented: $shown, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("최근 작업").font(.headline)
-                    Spacer()
-                    if !model.history.isEmpty {
-                        Button("기록 지우기") { model.clearHistory() }
-                            .buttonStyle(.link)
-                            .font(.callout)
-                    }
-                }
-                if model.history.isEmpty {
-                    Text("아직 기록이 없어요").font(.callout).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 60)
-                } else {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(model.history) { item in
-                                HistoryRow(item: item, model: model)
-                            }
-                        }
-                    }
-                    .frame(height: min(CGFloat(model.history.count) * 52, 360))
-                }
-            }
-            .padding(14)
-            .frame(width: 360)
         }
     }
 }

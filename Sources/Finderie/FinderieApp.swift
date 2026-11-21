@@ -14,7 +14,8 @@ struct FinderieApp: App {
                 .onOpenURL { appDelegate.handleLink($0) }
         }
         .windowResizability(.contentSize)
-        .windowToolbarStyle(.unified(showsTitle: false))
+        // 툴바 제목 자리에 고른 도구 이름을 보여 준다
+        .windowToolbarStyle(.unified)
 
         Settings {
             SettingsView(settings: appDelegate.model.settings)
