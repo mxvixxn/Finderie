@@ -209,9 +209,9 @@ MainActor.assumeIsolated {
 
     // 1. 기다림
     let idle = AppModel(loadsHistory: false)
-    SnapshotSupport.addHistory(idle, name: "여행 사진 2025.zip", isCompress: true, detail: "압축 · 1.4 GB",
+    SnapshotSupport.addHistory(idle, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
                                path: windowsZip.path, minutesAgo: 3)
-    SnapshotSupport.addHistory(idle, name: "회의 자료_최종", isCompress: false, detail: "풀기 · 12개 파일 · 한글 이름 복원(CP949)",
+    SnapshotSupport.addHistory(idle, name: "회의 자료_최종", tool: "extract", detail: "풀기 · 12개 파일 · 한글 이름 복원(CP949)",
                                path: folder.path, minutesAgo: 60 * 26)
     render("1-idle") { snapWindow(idle) }
 

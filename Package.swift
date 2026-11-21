@@ -33,5 +33,7 @@ let package = Package(
         .executableTarget(name: "FinderieCLI", dependencies: ["ZipCore", "ShrinkCore", "ConvertCore"]),
         // 화면 상태를 PNG로 그려 보는 확인 도구
         .executableTarget(name: "FinderieSnap", dependencies: ["ZipCore", "FinderieUI"]),
+        // 화면 상태 모델 테스트 (swift test)
+        .testTarget(name: "FinderieUITests", dependencies: ["FinderieUI"]),
     ]
 )

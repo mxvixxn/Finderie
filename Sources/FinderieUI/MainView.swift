@@ -168,6 +168,7 @@ struct FileDropDelegate: DropDelegate {
         case .shrink: free = model.shrink?.isBusy != true
         case .convert: free = model.convert?.isBusy != true
         case .zip: free = model.preview == nil && model.compressDraft == nil
+        case .history: free = false
         }
         return free && info.hasItemsConforming(to: [.fileURL])
     }
@@ -238,7 +239,7 @@ public struct TabSwitcher: View {
 
     public var body: some View {
         Picker("화면", selection: $settings.tab) {
-            ForEach(AppTab.allCases) { Text($0.title).tag($0) }
+            ForEach(AppTab.allCases.filter { $0 != .history }) { Text($0.title).tag($0) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()

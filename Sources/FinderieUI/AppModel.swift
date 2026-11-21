@@ -30,21 +30,49 @@ public enum ExtractDestination: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// 앱 설정. 값은 UserDefaults에 저장돼서 다음에 켜도 그대로다.
-/// 창 맨 위 탭
+/// 사이드바에서 고르는 도구. 원시값은 저장된 설정(@AppStorage("tab"))이라 바꾸지 않는다.
 public enum AppTab: String, CaseIterable, Identifiable, Sendable {
-    case prep, shrink, convert, zip
+    case prep, shrink, convert, zip, history
     public var id: String { rawValue }
-    var title: String {
+
+    public var title: String {
         switch self {
-        case .prep: return "보내기"
-        case .shrink: return "줄이기"
-        case .convert: return "변환"
-        case .zip: return "압축"
+        case .prep: return "Windows로 보낼 준비"
+        case .shrink: return "용량 줄이기"
+        case .convert: return "사진 형식 바꾸기"
+        case .zip: return "압축 · 풀기"
+        case .history: return "최근 작업"
         }
     }
+
+    /// 사이드바 줄의 SF Symbol
+    public var symbol: String {
+        switch self {
+        case .prep: return "wand.and.stars"
+        case .shrink: return "arrow.down.right.and.arrow.up.left"
+        case .convert: return "photo.on.rectangle"
+        case .zip: return "doc.zipper"
+        case .history: return "clock"
+        }
+    }
+
+    /// 사이드바의 묶음과 순서. 새 도구는 여기에 한 줄 더한다.
+    static let sidebarSections: [SidebarSection] = [
+        SidebarSection(title: "보내기", tabs: [.prep, .shrink]),
+        SidebarSection(title: "바꾸기", tabs: [.convert]),
+        SidebarSection(title: "압축", tabs: [.zip]),
+        SidebarSection(title: nil, tabs: [.history]),
+    ]
 }
 
+/// 사이드바 묶음 하나. 제목이 nil이면 머리글 없이 보여 준다.
+struct SidebarSection: Identifiable {
+    let title: String?
+    let tabs: [AppTab]
+    var id: String { tabs.map(\.rawValue).joined(separator: "+") }
+}
+
+/// 앱 설정. 값은 UserDefaults에 저장돼서 다음에 켜도 그대로다.
 public final class AppSettings: ObservableObject {
     @AppStorage("tab") public var tab: AppTab = .prep
     @AppStorage("prepMakeZip") public var prepMakeZip = false
@@ -147,12 +175,22 @@ public final class Job: ObservableObject, Identifiable {
 
 /// 최근 기록 한 줄. 앱을 다시 켜도 남도록 저장한다.
 struct HistoryItem: Codable, Identifiable {
+    /// 기록을 남긴 도구
+    enum Tool: String, Codable {
+        case compress, extract, prep, shrink, convert
+    }
+
     let id: UUID
     let name: String
+    /// 도구 종류가 생기기 전의 기록 형식. 새 기록에서는 tool을 본다.
     let isCompress: Bool
     let detail: String
     let path: String
     let date: Date
+    /// 예전 기록에는 없다 (nil이면 isCompress로 압축·풀기를 가른다)
+    var tool: Tool? = nil
+
+    var kind: Tool { tool ?? (isCompress ? .compress : .extract) }
 }
 
 /// 끌고 들어오는 중인 파일에 대한 미리 계산
@@ -183,9 +221,12 @@ public final class AppModel: ObservableObject {
     private var running: Job?
     private var forwarders: [AnyCancellable] = []
     private let historyKey = "history.v1"
+    private let historyDefaults: UserDefaults
 
-    public init(settings: AppSettings = AppSettings(), loadsHistory: Bool = true) {
+    public init(settings: AppSettings = AppSettings(), loadsHistory: Bool = true,
+                historyDefaults: UserDefaults = .standard) {
         self.settings = settings
+        self.historyDefaults = historyDefaults
         if loadsHistory { loadHistory() }
         // 설정이 바뀌면 화면도 다시 그린다
         forwarders.append(settings.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() })
@@ -201,6 +242,7 @@ public final class AppModel: ObservableObject {
         case .prep: startPrep(urls); return
         case .shrink: startShrink(urls); return
         case .convert: startConvert(urls); return
+        case .history: return // 최근 작업 화면은 파일을 받지 않는다
         case .zip: break
         }
         let zips = urls.filter { $0.pathExtension.lowercased() == "zip" }
@@ -242,6 +284,7 @@ public final class AppModel: ObservableObject {
         case .shrink: message = "용량을 줄일 파일이나 폴더를 고르세요"
         case .convert: message = "형식을 바꿀 사진이나 폴더를 고르세요"
         case .zip: message = "ZIP을 고르면 풀고, 다른 파일이나 폴더를 고르면 압축해요"
+        case .history: return
         }
         let urls = Panels.pickItems(message: message)
         accept(urls)
@@ -282,8 +325,19 @@ public final class AppModel: ObservableObject {
         model.scan()
     }
 
-    /// 지금 탭에서 일이 진행 중이면 탭을 바꾸거나 새 파일을 받지 않는다
+    /// 보내기 준비 · 줄이기 · 사진 변환 중 하나라도 일하는 중인지
     var isToolBusy: Bool { prep?.isBusy == true || shrink?.isBusy == true || convert?.isBusy == true }
+
+    /// 사이드바 줄 옆에 진행 표시를 달지. 일하는 중에도 다른 도구로 옮길 수 있고, 각 도구의 상태는 그대로 남는다.
+    func isBusy(_ tab: AppTab) -> Bool {
+        switch tab {
+        case .prep: return prep?.isBusy == true
+        case .shrink: return shrink?.isBusy == true
+        case .convert: return convert?.isBusy == true
+        case .zip: return jobs.contains(where: \.isActive)
+        case .history: return false
+        }
+    }
 
     func startPrep(_ urls: [URL]) {
         if prep?.isBusy == true { return }
@@ -308,10 +362,10 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// Finder에서 온 압축·풀기의 진행 카드와 결과 카드가 보이도록 압축 탭으로 바꾼다.
-    /// 다른 탭에서 일하는 중이면 (탭을 바꾸면 돌아갈 수 없으니) 그대로 두고, 결과는 알림으로 알린다.
+    /// Finder에서 온 압축·풀기의 진행 카드와 결과 카드가 보이도록 언제나 압축 · 풀기 화면으로 옮긴다.
+    /// 다른 도구가 일하는 중이어도 그 도구의 진행은 그대로 이어지고, 사이드바에서 다시 고르면 보인다.
     private func showZipTab() {
-        if !isToolBusy { settings.tab = .zip }
+        settings.tab = .zip
     }
 
     func showPreview(_ zip: URL) {
@@ -422,7 +476,8 @@ public final class AppModel: ObservableObject {
         if running?.id == job.id { running = nil }
         if let detail, let url = job.resultURL {
             addHistory(HistoryItem(id: job.id, name: url.lastPathComponent, isCompress: job.kind == .compress,
-                                   detail: detail, path: url.path, date: Date()))
+                                   detail: detail, path: url.path, date: Date(),
+                                   tool: job.kind == .compress ? .compress : .extract))
         }
         announce(job)
         runNext()
@@ -496,22 +551,22 @@ public final class AppModel: ObservableObject {
     // MARK: 최근 기록
 
     private func loadHistory() {
-        guard let data = UserDefaults.standard.data(forKey: historyKey),
+        guard let data = historyDefaults.data(forKey: historyKey),
               let items = try? JSONDecoder().decode([HistoryItem].self, from: data) else { return }
         history = items
     }
 
-    private func addHistory(_ item: HistoryItem) {
+    func addHistory(_ item: HistoryItem) {
         history.insert(item, at: 0)
         if history.count > 30 { history.removeLast(history.count - 30) }
         if let data = try? JSONEncoder().encode(history) {
-            UserDefaults.standard.set(data, forKey: historyKey)
+            historyDefaults.set(data, forKey: historyKey)
         }
     }
 
     func clearHistory() {
         history = []
-        UserDefaults.standard.removeObject(forKey: historyKey)
+        historyDefaults.removeObject(forKey: historyKey)
     }
 
     // MARK: 문구

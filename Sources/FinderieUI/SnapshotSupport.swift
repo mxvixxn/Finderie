@@ -4,9 +4,11 @@ import ZipCore
 /// 화면 확인 도구(finderie-snap)가 상태를 만들 때 쓰는 통로. 앱 자체는 쓰지 않는다.
 @MainActor
 public enum SnapshotSupport {
-    public static func addHistory(_ model: AppModel, name: String, isCompress: Bool, detail: String, path: String, minutesAgo: Double) {
-        model.history.append(HistoryItem(id: UUID(), name: name, isCompress: isCompress, detail: detail,
-                                         path: path, date: Date().addingTimeInterval(-minutesAgo * 60)))
+    /// tool: "compress" · "extract" · "prep" · "shrink" · "convert"
+    public static func addHistory(_ model: AppModel, name: String, tool: String, detail: String, path: String, minutesAgo: Double) {
+        let tool = HistoryItem.Tool(rawValue: tool) ?? .compress
+        model.history.append(HistoryItem(id: UUID(), name: name, isCompress: tool == .compress, detail: detail,
+                                         path: path, date: Date().addingTimeInterval(-minutesAgo * 60), tool: tool))
     }
 
     public static func setDragging(_ model: AppModel, isExtract: Bool, summary: String) {
