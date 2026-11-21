@@ -23,6 +23,21 @@ public final class PrepModel: ObservableObject {
     @Published var currentName = ""
     @Published var zipping = false
     private var cancel = CancelToken()
+    /// 다 고쳤을 때 (AppModel이 최근 작업에 남긴다)
+    var onDone: (@MainActor () -> Void)?
+
+    /// 결과를 보여 줄 자리: 묶은 ZIP, 복사본 폴더, 아니면 고친 첫 항목
+    static func result(outcome: SendPrep.Outcome, zip: URL?) -> URL? {
+        zip ?? outcome.folder ?? outcome.items.first
+    }
+
+    /// 끝났을 때만 값이 있는 최근 작업 한 줄
+    var historyItem: HistoryItem? {
+        guard case .done(_, let outcome, let zip) = phase, let url = Self.result(outcome: outcome, zip: zip) else { return nil }
+        let detail = zip != nil ? "보내기 준비 · ZIP" : "보내기 준비 · 항목 \(outcome.items.count)개"
+        return HistoryItem(id: UUID(), name: url.lastPathComponent, isCompress: false, detail: detail,
+                           path: url.path, date: Date(), tool: .prep)
+    }
 
     init(urls: [URL], settings: AppSettings) {
         self.urls = urls
@@ -88,7 +103,10 @@ public final class PrepModel: ObservableObject {
                     zip = target
                 }
                 let finished = zip
-                await MainActor.run { self.phase = .done(report, outcome, zip: finished) }
+                await MainActor.run {
+                    self.phase = .done(report, outcome, zip: finished)
+                    self.onDone?()
+                }
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready(report) }
             } catch {
@@ -485,7 +503,7 @@ struct PrepDoneCard: View {
     let outcome: SendPrep.Outcome
     let zip: URL?
 
-    private var result: URL? { zip ?? outcome.folder ?? outcome.items.first }
+    private var result: URL? { PrepModel.result(outcome: outcome, zip: zip) }
 
     private var lines: [String] {
         var out: [String] = []

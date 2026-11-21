@@ -314,6 +314,9 @@ public final class AppModel: ObservableObject {
     func startConvert(_ urls: [URL]) {
         if convert?.isBusy == true { return }
         let model = ConvertModel(urls: urls, settings: settings)
+        model.onDone = { [weak self, weak model] in
+            if let item = model?.historyItem { self?.addHistory(item) }
+        }
         convert = model
         model.scan()
     }
@@ -321,6 +324,9 @@ public final class AppModel: ObservableObject {
     func startShrink(_ urls: [URL]) {
         if shrink?.isBusy == true { return }
         let model = ShrinkModel(urls: urls, settings: settings)
+        model.onDone = { [weak self, weak model] in
+            if let item = model?.historyItem { self?.addHistory(item) }
+        }
         shrink = model
         model.scan()
     }
@@ -342,6 +348,9 @@ public final class AppModel: ObservableObject {
     func startPrep(_ urls: [URL]) {
         if prep?.isBusy == true { return }
         let model = PrepModel(urls: urls, settings: settings)
+        model.onDone = { [weak self, weak model] in
+            if let item = model?.historyItem { self?.addHistory(item) }
+        }
         prep = model
         model.scan()
     }

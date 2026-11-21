@@ -22,6 +22,18 @@ public final class ConvertModel: ObservableObject {
     @Published var fraction: Double = 0
     @Published var currentName = ""
     private var cancel = CancelToken()
+    /// 마지막으로 바꾼 형식 (끝날 때 설정을 다시 읽지 않는다)
+    private var ranFormat: Convert.Format?
+    /// 다 바꿨을 때 (AppModel이 최근 작업에 남긴다)
+    var onDone: (@MainActor () -> Void)?
+
+    /// 끝났을 때만 값이 있는 최근 작업 한 줄
+    var historyItem: HistoryItem? {
+        guard case .done(let outcome) = phase, let folder = outcome.folder, let format = ranFormat else { return nil }
+        return HistoryItem(id: UUID(), name: folder.lastPathComponent, isCompress: false,
+                           detail: "사진 변환 · \(format.title) \(outcome.made)장", path: folder.path, date: Date(),
+                           tool: .convert)
+    }
 
     init(urls: [URL], settings: AppSettings) {
         self.urls = urls
@@ -60,6 +72,7 @@ public final class ConvertModel: ObservableObject {
 
     func run(_ items: [Convert.Item]) {
         let format = settings.convertFormat
+        ranFormat = format
         let urls = urls
         cancel = CancelToken()
         let token = cancel
@@ -74,7 +87,10 @@ public final class ConvertModel: ObservableObject {
                         if !name.isEmpty { self.currentName = name }
                     }
                 }, cancel: token)
-                await MainActor.run { self.phase = .done(outcome) }
+                await MainActor.run {
+                    self.phase = .done(outcome)
+                    self.onDone?()
+                }
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready(items) }
             } catch {

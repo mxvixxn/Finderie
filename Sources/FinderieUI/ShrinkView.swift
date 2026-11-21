@@ -24,6 +24,23 @@ public final class ShrinkModel: ObservableObject {
     @Published var fraction: Double = 0
     @Published var currentName = ""
     private var cancel = CancelToken()
+    /// 다 줄였을 때 (AppModel이 최근 작업에 남긴다)
+    var onDone: (@MainActor () -> Void)?
+
+    /// 결과를 보여 줄 자리: 복사본 폴더, 아니면 바뀐 첫 파일 (없으면 그 폴더)
+    static func result(_ outcome: Shrink.Outcome) -> URL? {
+        if let folder = outcome.folder { return folder }
+        guard let first = outcome.items.first else { return nil }
+        return FileManager.default.fileExists(atPath: first.path) ? first : first.deletingLastPathComponent()
+    }
+
+    /// 끝났을 때만 값이 있는 최근 작업 한 줄
+    var historyItem: HistoryItem? {
+        guard case .done(_, let outcome) = phase, let url = Self.result(outcome) else { return nil }
+        return HistoryItem(id: UUID(), name: url.lastPathComponent, isCompress: false,
+                           detail: "줄이기 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))",
+                           path: url.path, date: Date(), tool: .shrink)
+    }
 
     init(urls: [URL], settings: AppSettings) {
         self.urls = urls
@@ -74,7 +91,10 @@ public final class ShrinkModel: ObservableObject {
                         if !name.isEmpty { self.currentName = name }
                     }
                 }, cancel: token)
-                await MainActor.run { self.phase = .done(report, outcome) }
+                await MainActor.run {
+                    self.phase = .done(report, outcome)
+                    self.onDone?()
+                }
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready(report) }
             } catch {
@@ -387,11 +407,7 @@ struct ShrinkDoneCard: View {
     @ObservedObject var model: AppModel
     let outcome: Shrink.Outcome
 
-    private var result: URL? {
-        if let folder = outcome.folder { return folder }
-        guard let first = outcome.items.first else { return nil }
-        return FileManager.default.fileExists(atPath: first.path) ? first : first.deletingLastPathComponent()
-    }
+    private var result: URL? { ShrinkModel.result(outcome) }
 
     private var saved: Int {
         outcome.before == 0 ? 0 : Int(((1 - Double(outcome.after) / Double(outcome.before)) * 100).rounded())
