@@ -5,7 +5,7 @@ import ConvertCore
 
 // 테스트용 명령줄 도구
 //   finderie-cli zip [--level fast|normal|best] [--no-store] [--threads N] [--chunk BYTES] [--background] [--io auto|parallel|sequential] <utf8|cp949|mac> <out.zip> <파일...>
-//   finderie-cli unzip [--threads N] <in.zip>
+//   finderie-cli unzip [--threads N] [--password 암호] <in.zip>
 //   finderie-cli list <in.zip>
 //   finderie-cli scan <파일...>
 //   finderie-cli prep [--in-place] [--skip names,junk,csv,heic] <파일...>
@@ -25,6 +25,7 @@ func takeFlags() {
         case "--chunk": options.chunkSize = Int(args.removeFirst()) ?? (1 << 20)
         case "--background": options.background = true
         case "--io": options.ioMode = IOMode(rawValue: args.removeFirst()) ?? .auto
+        case "--password": options.password = args.removeFirst()
         default: fail("unknown flag \(f)")
         }
     }

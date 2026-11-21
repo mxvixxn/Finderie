@@ -46,6 +46,25 @@ public enum SnapshotSupport {
         }
     }
 
+    /// 실패 카드에서 암호를 넣고 [풀기]
+    public static func retryLastFailure(_ model: AppModel, password: String) {
+        guard let job = model.jobs.last(where: { $0.phase == .failed }) else { return }
+        model.retry(job, password: password)
+    }
+
+    /// 미리보기의 암호 칸 채우기
+    public static func setPreviewPassword(_ model: AppModel, _ password: String) {
+        model.preview?.password = password
+    }
+
+    /// 재현하기 어려운 오류(공간 부족, 권한 등)의 카드를 그려 보려고 실패한 작업을 만든다.
+    public static func addFailure(_ model: AppModel, zip: URL, error: Error) {
+        let job = Job(kind: .extract, inputs: [zip], target: nil)
+        job.failure = AppModel.failure(for: error, job: job)
+        job.phase = .failed
+        model.jobs.append(job)
+    }
+
     /// 아직 진행 중인 일이 있는지 (작업, 미리보기 불러오기, 보내기 준비)
     public static func isBusy(_ model: AppModel) -> Bool {
         model.jobs.contains(where: \.isActive) || model.preview?.loading == true || model.isToolBusy

@@ -30,7 +30,9 @@ enum ParallelDeflate {
 
     /// 조각 하나를 원본 파일에서 읽는다.
     static func read(_ job: Job) throws -> Data {
-        guard let fh = try? FileHandle(forReadingFrom: job.url) else { throw ZipError.cannotRead(job.name) }
+        let fd = open(job.url.path, O_RDONLY)
+        guard fd >= 0 else { throw ZipError.posix(job.url.path, writing: false) }
+        let fh = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? fh.close() }
         if job.fileSize >= ExecutionPlan.noCacheThreshold {
             _ = fcntl(fh.fileDescriptor, F_NOCACHE, 1)

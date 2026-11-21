@@ -112,6 +112,8 @@ public struct ZipOptions: Sendable {
     public var ioMode: IOMode
     /// 압축을 풀 때 파일 이름 인코딩
     public var nameDecoding: NameDecoding
+    /// 암호가 걸린 ZIP을 풀 때 쓸 암호 (없으면 암호 항목에서 passwordRequired)
+    public var password: String?
 
     public init(
         nameEncoding: NameEncoding = .windowsUTF8,
@@ -146,9 +148,27 @@ public enum ZipError: LocalizedError {
     case checksumMismatch(String)
     case nothingToCompress
     case cancelled
+    /// 암호가 걸린 ZIP인데 암호를 받지 못함
+    case passwordRequired(String)
+    /// 암호가 맞지 않음 (또는 암호 항목의 데이터가 손상됨)
+    case wrongPassword(String)
+    /// 파일을 읽거나 쓰다가 시스템 오류(errno)가 남. 원인별로 안내하려고 코드를 그대로 담는다.
+    case io(path: String, code: Int32, writing: Bool)
+    /// 풀 자리에 공간이 모자람 (바이트)
+    case notEnoughSpace(needed: UInt64, available: UInt64, volume: String)
+
+    /// 마지막 errno를 담은 입출력 오류
+    static func posix(_ path: String, writing: Bool) -> ZipError {
+        .io(path: path, code: errno, writing: writing)
+    }
 
     public var errorDescription: String? {
         switch self {
+        case .passwordRequired(let name): return "암호가 필요해요: \(name)"
+        case .wrongPassword(let name): return "암호가 맞지 않아요: \(name)"
+        case .io(let path, let code, _): return "\(String(cString: strerror(code))): \(path)"
+        case .notEnoughSpace(let needed, let available, _):
+            return "저장 공간이 부족해요 (필요 \(needed)바이트, 남은 공간 \(available)바이트)"
         case .tooLarge(let name): return "크기 정보를 기록할 수 없는 항목이 있어요: \(name)"
         case .cannotRead(let name): return "파일을 읽을 수 없어요: \(name)"
         case .corrupt(let why): return "ZIP 파일이 손상됐거나 지원하지 않는 형식이에요. (\(why))"

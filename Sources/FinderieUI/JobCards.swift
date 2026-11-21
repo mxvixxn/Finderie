@@ -115,7 +115,7 @@ struct FinishedSection: View {
                 .padding(.horizontal, 2)
             }
             ForEach(Array(jobs.enumerated()), id: \.element.id) { i, job in
-                if i == 0 {
+                if i == 0 || job.failure?.needsPassword == true {
                     if job.phase == .failed { ErrorCard(job: job, model: model) } else { DoneCard(job: job, model: model) }
                 } else {
                     CompactFinishedRow(job: job, model: model)
@@ -212,6 +212,8 @@ struct ResultChip: View {
 struct ErrorCard: View {
     @ObservedObject var job: Job
     @ObservedObject var model: AppModel
+    @State private var password = ""
+    @FocusState private var passwordFocused: Bool
 
     var body: some View {
         let f = job.failure
@@ -227,7 +229,25 @@ struct ErrorCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(f?.reason ?? "").font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
+                    if let location = f?.location {
+                        Text(location)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(location)
+                            .textSelection(.enabled)
+                    }
                 }
+            }
+            if f?.needsPassword == true {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
+                    SecureField("암호", text: $password)
+                        .textFieldStyle(.roundedBorder)
+                        .focused($passwordFocused)
+                        .onSubmit(unlock)
+                }
+                .onAppear { passwordFocused = true }
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("이렇게 해 보세요").font(.callout.weight(.semibold))
@@ -240,7 +260,16 @@ struct ErrorCard: View {
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             HStack(spacing: 8) {
                 Spacer()
-                if f?.retryable ?? true {
+                if f?.needsPassword == true {
+                    Button("닫기") { model.dismiss(job) }
+                        .glassButton()
+                        .controlSize(.large)
+                    Button("풀기", action: unlock)
+                        .glassButton(prominent: true)
+                        .tint(Theme.accent)
+                        .controlSize(.large)
+                        .disabled(password.isEmpty)
+                } else if f?.retryable ?? true {
                     Button("닫기") { model.dismiss(job) }
                         .glassButton()
                         .controlSize(.large)
@@ -258,6 +287,11 @@ struct ErrorCard: View {
         }
         .padding(16)
         .card(border: Theme.warning.opacity(0.35))
+    }
+
+    private func unlock() {
+        guard !password.isEmpty else { return }
+        model.retry(job, password: password)
     }
 }
 

@@ -32,6 +32,9 @@ final class PreviewModel: ObservableObject {
     @Published var loading = true
     @Published var errorText: String?
     @Published var destinationChoice: DestinationChoice
+    /// 암호가 걸린 항목이 있으면 풀기 전에 암호를 받는다
+    @Published var encrypted = false
+    @Published var password = ""
     let archiveSize: UInt64
 
     init(zip: URL, destination: ExtractDestination) {
@@ -61,6 +64,7 @@ final class PreviewModel: ObservableObject {
         detected = tree.encoding
         fileCount = tree.files
         totalSize = tree.bytes
+        encrypted = tree.encrypted
         errorText = nil
         loading = false
     }
@@ -92,6 +96,7 @@ enum PreviewTree {
         var encoding: ZipReader.DetectedEncoding = .ascii
         var files = 0
         var bytes: UInt64 = 0
+        var encrypted = false
     }
 
     private final class Node {
@@ -114,6 +119,7 @@ enum PreviewTree {
             let parts = e.name.replacingOccurrences(of: "\\", with: "/").split(separator: "/").map(String.init)
             if parts.isEmpty || parts.contains(where: { $0 == "__MACOSX" || $0 == ".DS_Store" || $0.hasPrefix("._") }) { continue }
             counts[e.encoding, default: 0] += 1
+            if e.isEncrypted && !e.isDirectory { result.encrypted = true }
             var node = root
             for (i, part) in parts.enumerated() {
                 let last = i == parts.count - 1
@@ -177,6 +183,7 @@ struct PreviewView: View {
                     .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
             } else {
                 banner
+                if preview.encrypted { passwordField }
                 fileList
             }
             footer
@@ -246,6 +253,19 @@ struct PreviewView: View {
         .padding(.horizontal, 2)
     }
 
+    /// 암호 ZIP일 때 목록 위에 나오는 암호 칸
+    private var passwordField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.fill")
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            SecureField("암호가 걸린 ZIP이에요. 암호를 입력하세요", text: $preview.password)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { if !preview.password.isEmpty { model.extractFromPreview(preview) } }
+        }
+        .padding(.horizontal, 2)
+    }
+
     private var fileList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -291,7 +311,7 @@ struct PreviewView: View {
                 .glassButton(prominent: true)
                 .tint(Theme.accent)
                 .controlSize(.large)
-                .disabled(preview.loading || preview.errorText != nil)
+                .disabled(preview.loading || preview.errorText != nil || (preview.encrypted && preview.password.isEmpty))
         }
     }
 }

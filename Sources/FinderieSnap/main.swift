@@ -164,6 +164,47 @@ MainActor.assumeIsolated {
         render("c3-convert-done") { snapWindow(c2) }
         SnapshotSupport.setTab(c2, prep: false)
     }
+    if FileManager.default.fileExists(atPath: lockedZip.path) {
+        // L1. 다른 탭에 있을 때 Finder에서 암호 ZIP 풀기 → 압축 탭으로 바뀌고 암호 카드가 나온다
+        let l1 = AppModel(loadsHistory: false)
+        SnapshotSupport.setShrinkTab(l1)
+        l1.extractNow([lockedZip])
+        waitIdle(l1)
+        render("l1-password-needed") { snapWindow(l1) }
+
+        // L2. 틀린 암호
+        SnapshotSupport.retryLastFailure(l1, password: "0000")
+        waitIdle(l1)
+        render("l2-wrong-password") { snapWindow(l1) }
+
+        // L3. 맞는 암호
+        SnapshotSupport.retryLastFailure(l1, password: "1234")
+        waitIdle(l1)
+        render("l3-unlocked") { snapWindow(l1) }
+        for line in SnapshotSupport.describe(l1) { print("[locked] \(line)") }
+
+        // L4. 미리보기에서 암호 입력
+        let l4 = AppModel(loadsHistory: false)
+        SnapshotSupport.setTab(l4, prep: false)
+        SnapshotSupport.showPreview(l4, zip: lockedZip)
+        waitIdle(l4)
+        SnapshotSupport.setPreviewPassword(l4, "1234")
+        render("l4-preview-password") { snapWindow(l4) }
+
+        // L5. 세부 실패 사유 (재현하기 어려운 것들)
+        let samples: [(String, Error)] = [
+            ("efbig", ZipError.io(path: "/Volumes/USB/급여명세/2026-10 급여.mov", code: EFBIG, writing: true)),
+            ("eacces", ZipError.io(path: "/Library/공용/급여명세", code: EACCES, writing: true)),
+            ("nospace", ZipError.notEnoughSpace(needed: 12_400_000_000, available: 3_100_000_000, volume: "Macintosh HD")),
+        ]
+        for (label, error) in samples {
+            let l5 = AppModel(loadsHistory: false)
+            SnapshotSupport.setTab(l5, prep: false)
+            SnapshotSupport.addFailure(l5, zip: lockedZip, error: error)
+            render("l5-\(label)") { snapWindow(l5) }
+        }
+    }
+
     guard FileManager.default.fileExists(atPath: folder.path) else { return }
 
     // 1. 기다림

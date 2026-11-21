@@ -30,6 +30,13 @@ public enum ZipReader {
         let localOffset: UInt64
         /// Finderie가 만든 큰 파일의 조각 색인 (있으면 병렬로 풀 수 있다)
         let chunkIndex: ChunkIndex?
+        /// WinZip AES 암호 정보 (압축 방식 99)
+        let aes: ZipEncryption.AESInfo?
+
+        /// 암호가 걸린 항목인지
+        public var isEncrypted: Bool { flags & 1 != 0 }
+        /// 해독한 뒤의 실제 압축 방식 (AES면 보조 필드에 따로 적혀 있다)
+        var dataMethod: UInt16 { aes?.actualMethod ?? method }
 
         /// Windows PowerShell 5.1의 Compress-Archive처럼 표준과 달리 '\'를 구분자로 쓰는 프로그램도 있다.
         public var isDirectory: Bool { name.hasSuffix("/") || name.hasSuffix("\\") }
@@ -131,7 +138,8 @@ public enum ZipReader {
                 madeByHost: cd[p + 5],
                 externalAttributes: cd.u32(p + 38),
                 localOffset: offset,
-                chunkIndex: ChunkIndex.find(in: extra, size: usize, compressedSize: csize)
+                chunkIndex: ChunkIndex.find(in: extra, size: usize, compressedSize: csize),
+                aes: cd.u16(p + 10) == 99 ? ZipEncryption.AESInfo.find(in: extra) : nil
             ))
             p += 46 + nameLen + extraLen + commentLen
         }
@@ -234,6 +242,26 @@ public enum ZipReader {
         }
 
         let parent = directory ?? zip.deletingLastPathComponent()
+
+        // 암호 ZIP: 폴더를 만들기 전에 첫 암호 항목으로 암호부터 확인한다
+        let archive = try Data(contentsOf: zip, options: .alwaysMapped)
+        if let first = planned.first(where: { $0.0.isEncrypted && !$0.0.isDirectory })?.0 {
+            guard let password = options.password, !password.isEmpty else { throw ZipError.passwordRequired(first.name) }
+            if first.flags & (1 << 6) == 0, first.aes != nil || first.method != 99 {
+                let start = try dataStart(of: first, in: archive)
+                try archive.withUnsafeBytes { b in
+                    _ = try ZipEncryption.open(first, data: b.baseAddress! + start, length: Int(first.compressedSize), password: password)
+                }
+            }
+        }
+
+        // 풀 자리의 남은 공간 확인 (시스템이 비울 수 있는 공간 포함)
+        let needed = planned.reduce(UInt64(0)) { $0 + ($1.0.isDirectory ? 0 : $1.0.size) }
+        if let values = try? parent.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeNameKey]),
+           let free = values.volumeAvailableCapacityForImportantUsage, free > 0, needed > UInt64(free) {
+            throw ZipError.notEnoughSpace(needed: needed, available: UInt64(free), volume: values.volumeName ?? "")
+        }
+
         let tops = Set(planned.map { $0.1[0] })
         let root: URL
         var renameTop: (from: String, to: String)?
@@ -276,9 +304,13 @@ public enum ZipReader {
                 try fm.createDirectory(at: dest, withIntermediateDirectories: true)
                 continue
             }
-            if entry.flags & 1 != 0 { throw ZipError.encrypted(entry.name) }
-            guard entry.method == 0 || entry.method == 8 else {
-                throw ZipError.unsupportedMethod(entry.name, entry.method)
+            if entry.isEncrypted {
+                // PKWARE 강력 암호화(비트 6)나 정보가 없는 AES는 풀 수 없다
+                if entry.flags & (1 << 6) != 0 || (entry.method == 99 && entry.aes == nil) { throw ZipError.encrypted(entry.name) }
+                if options.password?.isEmpty ?? true { throw ZipError.passwordRequired(entry.name) }
+            }
+            guard entry.dataMethod == 0 || entry.dataMethod == 8 else {
+                throw ZipError.unsupportedMethod(entry.name, entry.dataMethod)
             }
             let parentDir = dest.deletingLastPathComponent()
             if createdDirs.insert(parentDir.path).inserted {
@@ -291,14 +323,14 @@ public enum ZipReader {
         // ZIP 파일은 메모리에 연결(mmap)해서 복사 없이 읽는다.
         let report = ProgressThrottle(progress)
         let plan = ExecutionPlan.make(options, involving: [zip])
-        let archive = try Data(contentsOf: zip, options: .alwaysMapped)
         // 빠른 SSD: 큰 파일부터 시작해야 마지막에 큰 파일 하나만 남아 기다리는 일이 적다.
         // 순차 모드(외장·네트워크): ZIP 안에 들어 있는 순서대로 처리해서 디스크를 앞에서부터 읽는다.
         let ordered = plan.sequential
             ? tasks.values.sorted { $0.entry.localOffset < $1.entry.localOffset }
             : tasks.values.sorted { $0.entry.compressedSize > $1.entry.compressedSize }
         let files = try ordered.map { t in
-            OutputFile(entry: t.entry, dest: t.dest, label: t.label, dataStart: try dataStart(of: t.entry, in: archive))
+            OutputFile(entry: t.entry, dest: t.dest, label: t.label, dataStart: try dataStart(of: t.entry, in: archive),
+                       password: options.password)
         }
         defer { files.forEach { $0.closeFile() } }
 
@@ -379,6 +411,7 @@ private final class OutputFile: @unchecked Sendable {
     let dest: URL
     let label: String
     let dataStart: Int
+    let password: String?
 
     private let lock = NSLock()
     private var fd: Int32 = -1
@@ -393,11 +426,12 @@ private final class OutputFile: @unchecked Sendable {
     /// 그대로 담긴(저장) 큰 파일을 나눠 쓸 조각 크기.
     private static let storedPiece = 4 << 20
 
-    init(entry: ZipReader.Entry, dest: URL, label: String, dataStart: Int) {
+    init(entry: ZipReader.Entry, dest: URL, label: String, dataStart: Int, password: String?) {
         self.entry = entry
         self.dest = dest
         self.label = label
         self.dataStart = dataStart
+        self.password = password
         let m = (entry.externalAttributes >> 16) & 0o777
         mode = entry.madeByHost == 3 && m != 0 ? mode_t(m) : nil
         modified = DOSDate.decode(time: entry.dosTime, date: entry.dosDate)
@@ -409,7 +443,8 @@ private final class OutputFile: @unchecked Sendable {
     /// - 그대로 담긴 큰 파일: 언제나 가능
     /// - 압축된 큰 파일: Finderie 색인이 있을 때만
     var canSplit: Bool {
-        isStoredSplit || (entry.method == 8 && (entry.chunkIndex?.compressedSizes.count ?? 0) > 1)
+        guard !entry.isEncrypted else { return false } // 암호문은 앞에서부터 차례로만 풀 수 있다
+        return isStoredSplit || (entry.method == 8 && (entry.chunkIndex?.compressedSizes.count ?? 0) > 1)
     }
 
     var chunkCount: Int {
@@ -433,8 +468,8 @@ private final class OutputFile: @unchecked Sendable {
         remaining = chunkCount
         // 미리 전체 크기로 만들어 두고, 조각들이 각자 자기 위치에 쓴다
         let f = open(dest.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        guard f >= 0 else { throw ZipError.cannotRead(dest.path) }
-        guard ftruncate(f, off_t(entry.size)) == 0 else { close(f); throw ZipError.cannotRead(dest.path) }
+        guard f >= 0 else { throw ZipError.posix(dest.path, writing: true) }
+        guard ftruncate(f, off_t(entry.size)) == 0 else { let e = ZipError.posix(dest.path, writing: true); close(f); throw e }
         fd = f
     }
 
@@ -493,6 +528,9 @@ private final class OutputFile: @unchecked Sendable {
         let input = zip.baseAddress! + dataStart
         var crc = CRC32()
 
+        if entry.isEncrypted {
+            return try extractEncrypted(input, inLen)
+        }
         if entry.method == 0 {
             guard inLen == size else { throw ZipError.corrupt(entry.name) }
             crc.update(UnsafeRawBufferPointer(start: input, count: size))
@@ -516,7 +554,7 @@ private final class OutputFile: @unchecked Sendable {
     /// zlib으로 4MB씩 풀어서 바로 쓴다. 수십 GB 파일도 메모리를 몇 MB만 쓴다.
     private func streamInflate(_ input: UnsafeRawPointer, _ inLen: Int) throws -> CRC32 {
         let f = open(dest.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        guard f >= 0 else { throw ZipError.cannotRead(dest.path) }
+        guard f >= 0 else { throw ZipError.posix(dest.path, writing: true) }
         defer { close(f) }
 
         var strm = z_stream()
@@ -559,6 +597,86 @@ private final class OutputFile: @unchecked Sendable {
         return crc
     }
 
+    // MARK: 암호 항목
+
+    /// 암호문을 4MB씩 해독하면서 바로 풀어 쓴다. 메모리는 몇 MB만 쓴다.
+    private func extractEncrypted(_ input: UnsafeRawPointer, _ inLen: Int) throws -> UInt64 {
+        let opened = try ZipEncryption.open(entry, data: input, length: inLen, password: password ?? "")
+        let isAES = entry.aes != nil
+        let payload = input + opened.payloadOffset
+        let payloadLen = opened.payloadLength
+        let method = entry.dataMethod
+        // ZipCrypto는 확인 바이트가 1바이트뿐이라 틀린 암호가 통과할 수 있다 (1/128).
+        // 그래서 ZipCrypto 항목의 데이터 오류는 암호가 틀린 것으로 본다.
+        func dataError() -> ZipError { isAES ? .corrupt("압축 데이터 오류: \(entry.name)") : .wrongPassword(entry.name) }
+
+        let f = open(dest.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        guard f >= 0 else { throw ZipError.posix(dest.path, writing: true) }
+        defer { close(f) }
+
+        let piece = 4 << 20 // 16의 배수 (AES 블록 경계)
+        let plain = UnsafeMutableRawPointer.allocate(byteCount: piece, alignment: 16)
+        defer { plain.deallocate() }
+        let outSize = 4 << 20
+        let out = UnsafeMutablePointer<Bytef>.allocate(capacity: outSize)
+        defer { out.deallocate() }
+
+        var strm = z_stream()
+        if method == 8 {
+            guard inflateInit2_(&strm, -15, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK else {
+                throw ZipError.corrupt(entry.name)
+            }
+        }
+        defer { if method == 8 { inflateEnd(&strm) } }
+
+        var crc = CRC32()
+        var written = 0
+        var fed = 0
+        var ended = method != 8
+        while fed < payloadLen {
+            let n = min(piece, payloadLen - fed)
+            plain.copyMemory(from: payload + fed, byteCount: n)
+            opened.decryptor.decrypt(plain, n)
+            fed += n
+            if method == 0 {
+                crc.update(UnsafeRawBufferPointer(start: plain, count: n))
+                try Self.writeAll(f, plain, n, at: written, dest)
+                written += n
+                continue
+            }
+            strm.next_in = plain.assumingMemoryBound(to: Bytef.self)
+            strm.avail_in = uInt(n)
+            while strm.avail_in > 0 && !ended {
+                strm.next_out = out
+                strm.avail_out = uInt(outSize)
+                let rc = zlib.inflate(&strm, Z_NO_FLUSH)
+                let produced = outSize - Int(strm.avail_out)
+                if produced > 0 {
+                    guard written + produced <= Int(entry.size) else { throw dataError() }
+                    crc.update(UnsafeRawBufferPointer(start: out, count: produced))
+                    try Self.writeAll(f, out, produced, at: written, dest)
+                    written += produced
+                }
+                if rc == Z_STREAM_END { ended = true; break }
+                if rc != Z_OK && rc != Z_BUF_ERROR { throw dataError() }
+                if rc == Z_BUF_ERROR && produced == 0 { break }
+            }
+        }
+        // 빈 파일이 아닌데 deflate 스트림이 끝나지 않았으면 잘못 풀린 것
+        if method == 8 && !ended && entry.size > 0 { throw dataError() }
+        guard written == Int(entry.size) else { throw dataError() }
+
+        if isAES {
+            guard opened.decryptor.verify(trailer: payload + payloadLen) else { throw ZipError.checksumMismatch(entry.name) }
+        }
+        // AE-2는 CRC를 기록하지 않는다 (인증값으로 대신 확인)
+        if entry.aes?.vendorVersion != 2, crc.final != entry.crc {
+            throw isAES ? ZipError.checksumMismatch(entry.name) : ZipError.wrongPassword(entry.name)
+        }
+        applyAttributes(f)
+        return UInt64(inLen)
+    }
+
     // MARK: 도우미
 
     /// 열린 파일에 권한과 수정 시각을 바로 적용한다 (경로로 다시 찾는 것보다 빠르다).
@@ -574,7 +692,7 @@ private final class OutputFile: @unchecked Sendable {
     /// 파일을 바로 쓴다. (FileManager.createFile은 임시 파일을 거쳐서 파일이 많을 때 느리다)
     private func writeFile(_ bytes: UnsafeRawPointer, _ count: Int) throws {
         let f = open(dest.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        guard f >= 0 else { throw ZipError.cannotRead(dest.path) }
+        guard f >= 0 else { throw ZipError.posix(dest.path, writing: true) }
         defer { close(f) }
         try Self.writeAll(f, bytes, count, at: 0, dest)
         applyAttributes(f)
@@ -584,7 +702,7 @@ private final class OutputFile: @unchecked Sendable {
         var done = 0
         while done < count {
             let n = pwrite(f, bytes + done, count - done, off_t(offset + done))
-            if n < 0 { if errno == EINTR { continue }; throw ZipError.cannotRead(url.path) }
+            if n < 0 { if errno == EINTR { continue }; throw ZipError.posix(url.path, writing: true) }
             done += n
         }
     }

@@ -23,8 +23,10 @@ public struct MainView: View {
                 ConvertScreen(model: model)
             } else if let preview = model.preview {
                 PreviewView(preview: preview, model: model)
+                JobSections(model: model) // Finder에서 온 작업도 가려지지 않게
             } else if let draft = model.compressDraft {
                 CompressConfirmView(draft: draft, model: model)
+                JobSections(model: model)
             } else if model.jobs.isEmpty {
                 DropWell(model: model, size: .large)
             } else {
@@ -61,6 +63,18 @@ public struct MainView: View {
                 .accessibilityLabel("설정")
             }
         }
+    }
+}
+
+/// 미리보기나 압축 옵션 카드 아래에 붙는 작업 카드들
+struct JobSections: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        let active = model.jobs.filter(\.isActive)
+        let finished = model.jobs.filter { !$0.isActive }.reversed().map { $0 }
+        if !active.isEmpty { ActiveSection(model: model, jobs: active) }
+        if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
     }
 }
 

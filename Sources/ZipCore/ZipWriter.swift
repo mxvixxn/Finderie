@@ -138,9 +138,9 @@ public enum ZipWriter {
         let fm = FileManager.default
         let temp = output.deletingLastPathComponent()
             .appendingPathComponent(".finderie-\(UUID().uuidString).tmp")
-        guard fm.createFile(atPath: temp.path, contents: nil) else {
-            throw ZipError.cannotRead(output.path)
-        }
+        let made = open(temp.path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
+        guard made >= 0 else { throw ZipError.posix(output.path, writing: true) }
+        close(made)
         var finished = false
         defer { if !finished { try? fm.removeItem(at: temp) } }
 
@@ -344,7 +344,7 @@ public enum ZipWriter {
 
         func add(_ url: URL, name: String) throws {
             var st = stat()
-            guard lstat(url.path, &st) == 0 else { throw ZipError.cannotRead(name) }
+            guard lstat(url.path, &st) == 0 else { throw ZipError.posix(url.path, writing: false) }
             let type = st.st_mode & S_IFMT
             guard type == S_IFDIR || type == S_IFREG else { return } // 심볼릭 링크 등은 건너뜀
             let isDir = type == S_IFDIR

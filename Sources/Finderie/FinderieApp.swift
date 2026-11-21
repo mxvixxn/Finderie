@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UserNotifications
 import FinderieUI
 
 @main
@@ -22,7 +23,7 @@ struct FinderieApp: App {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let model = AppModel()
     private lazy var services = ServiceProvider(model: model)
 
@@ -32,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if Bundle.main.bundleURL.pathExtension == "app" { UNUserNotificationCenter.current().delegate = self }
         NSUpdateDynamicServices()
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -52,7 +54,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.accept([url])
             return
         }
-        guard let (action, items) = FinderLink.parse(url) else { return }
+        let action: FinderLink.Action
+        let items: [URL]
+        switch FinderLink.parse(url) {
+        case .ignored:
+            return
+        case .untrusted:
+            warn("Finder 메뉴에서 온 요청을 확인하지 못했어요",
+                 "Finderie를 새로 설치했거나 옮겼다면 시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램에서 Finderie 확장을 껐다가 다시 켠 뒤 다시 시도해 주세요.")
+            return
+        case .allMissing(let names):
+            warn("고른 파일을 찾을 수 없어요",
+                 "\(Self.list(names))이(가) 옮겨지거나 지워졌어요. Finder에서 다시 골라 주세요.")
+            return
+        case .ok(let a, let urls, let missing):
+            action = a
+            items = urls
+            if !missing.isEmpty {
+                warn("일부 파일을 찾을 수 없어요",
+                     "\(Self.list(missing))은(는) 옮겨지거나 지워져서 빼고 나머지만 처리해요.")
+            }
+        }
         NSApp.activate(ignoringOtherApps: true)
         switch action {
         case .prepare: model.prepareNow(items)
@@ -60,6 +82,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .convert: model.convertNow(items)
         case .compress: model.compressNow(items)
         case .extract: model.extractNow(items)
+        }
+    }
+
+    private func warn(_ title: String, _ detail: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.runModal()
+    }
+
+    private static func list(_ names: [String]) -> String {
+        let shown = names.prefix(3).map { "‘\($0)’" }.joined(separator: ", ")
+        return names.count > 3 ? "\(shown) 외 \(names.count - 3)개" : shown
+    }
+
+    // MARK: 알림
+
+    /// 알림을 누르면 창을 앞으로 가져와 결과 카드를 보여 준다.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        Task { @MainActor in
+            NSApp.activate(ignoringOtherApps: true)
+            if let window = NSApp.windows.first(where: { $0.canBecomeMain }) {
+                if window.isMiniaturized { window.deminiaturize(nil) }
+                window.makeKeyAndOrderFront(nil)
+            }
+            completionHandler()
         }
     }
 }

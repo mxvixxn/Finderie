@@ -158,6 +158,12 @@ enum Fmt {
     }
 
     static func quoted(_ name: String) -> String { "‘\(name)’\(objectParticle(for: name))" }
+    /// 따옴표만 (조사 없이)
+    static func quoted(_ name: String, particle: Bool) -> String { particle ? quoted(name) : "‘\(name)’" }
+    /// ‘이름’이 / ‘이름’가
+    static func subject(_ name: String) -> String {
+        "‘\(name)’" + (objectParticle(for: name) == "를" ? "가" : "이")
+    }
 }
 
 extension NameEncoding {
