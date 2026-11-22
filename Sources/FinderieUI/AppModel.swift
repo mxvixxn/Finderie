@@ -179,7 +179,7 @@ public final class Job: ObservableObject, Identifiable {
 struct HistoryItem: Codable, Identifiable {
     /// 기록을 남긴 도구
     enum Tool: String, Codable {
-        case compress, extract, prep, shrink, convert
+        case compress, extract, prep, shrink, convert, audio
     }
 
     let id: UUID
@@ -193,6 +193,20 @@ struct HistoryItem: Codable, Identifiable {
     var tool: Tool? = nil
 
     var kind: Tool { tool ?? (isCompress ? .compress : .extract) }
+}
+
+extension HistoryItem {
+    /// 모르는 도구 종류(다른 버전이 남긴 기록 등)는 nil로 읽는다. 한 줄 때문에 기록 전체를 잃지 않게.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        isCompress = try c.decode(Bool.self, forKey: .isCompress)
+        detail = try c.decode(String.self, forKey: .detail)
+        path = try c.decode(String.self, forKey: .path)
+        date = try c.decode(Date.self, forKey: .date)
+        tool = (try? c.decodeIfPresent(String.self, forKey: .tool))?.flatMap(Tool.init(rawValue:))
+    }
 }
 
 /// 끌고 들어오는 중인 파일에 대한 미리 계산

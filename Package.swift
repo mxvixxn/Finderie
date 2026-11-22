@@ -30,13 +30,13 @@ let package = Package(
         // 소리 자르기 · 바꾸기 (mp3 프레임 자르기, wav 자르기, mp3 → wav)
         .target(name: "AudioCore", dependencies: ["ZipCore"]),
         // 앱 화면 (상태 모델 + SwiftUI 뷰). 앱과 화면 확인 도구가 함께 쓴다.
-        .target(name: "FinderieUI", dependencies: ["ZipCore", "ShrinkCore", "ConvertCore"]),
+        .target(name: "FinderieUI", dependencies: ["ZipCore", "ShrinkCore", "ConvertCore", "AudioCore"]),
         .executableTarget(name: "Finderie", dependencies: ["ZipCore", "FinderieUI"]),
         .executableTarget(name: "FinderieCLI", dependencies: ["ZipCore", "ShrinkCore", "ConvertCore"]),
         // 화면 상태를 PNG로 그려 보는 확인 도구
         .executableTarget(name: "FinderieSnap", dependencies: ["ZipCore", "FinderieUI"]),
         // 화면 상태 모델 테스트 (swift test)
-        .testTarget(name: "FinderieUITests", dependencies: ["FinderieUI"]),
+        .testTarget(name: "FinderieUITests", dependencies: ["FinderieUI", "AudioCore", "ZipCore"]),
         // 소리 파일 형식 테스트 (swift test --filter AudioCoreTests)
         .testTarget(name: "AudioCoreTests", dependencies: ["AudioCore", "ZipCore"]),
     ]

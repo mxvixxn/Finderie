@@ -59,6 +59,7 @@ struct HistoryRow: View {
         case .prep: return AppTab.prep.symbol
         case .shrink: return AppTab.shrink.symbol
         case .convert: return AppTab.convert.symbol
+        case .audio: return "waveform"
         }
     }
 

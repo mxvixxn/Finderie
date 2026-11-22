@@ -131,6 +131,23 @@ enum Fmt {
         return "\(Int(t) / 60)분 \(Int(t) % 60)초"
     }
 
+    /// 소리 구간 길이 (0.1초 단위): "45.3초", "1분 32.7초", "1시간 2분 5.0초"
+    static func clipLength(_ t: TimeInterval) -> String {
+        let tenths = Int((max(t, 0) * 10).rounded()) // 먼저 반올림해야 59.96초가 "60.0초"가 되지 않는다
+        let h = tenths / 36000, m = (tenths / 600) % 60, s = tenths % 600
+        let sec = "\(s / 10).\(s % 10)초"
+        if h > 0 { return "\(h)시간 \(m)분 \(sec)" }
+        return tenths >= 600 ? "\(m)분 \(sec)" : sec
+    }
+
+    /// 손잡이 시각 (0.1초 단위): "0:12.3", "1:45.0", "1:02:03.4"
+    static func timestamp(_ t: TimeInterval) -> String {
+        let tenths = Int((max(t, 0) * 10).rounded())
+        let h = tenths / 36000, m = (tenths / 600) % 60, s = tenths % 600
+        let sec = String(format: "%02d.%d", s / 10, s % 10)
+        return h > 0 ? "\(h):" + String(format: "%02d", m) + ":\(sec)" : "\(m):\(sec)"
+    }
+
     static func timeLeft(_ t: TimeInterval) -> String {
         if t < 1 { return "곧 끝나요" }
         if t < 60 { return "약 \(Int(t.rounded(.up)))초 남음" }
