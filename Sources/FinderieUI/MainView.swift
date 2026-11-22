@@ -7,10 +7,10 @@ import ZipCore
 public struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
-    @State private var columns: NavigationSplitViewVisibility = .all
 
-    /// 사이드바 폭. 도구 화면은 460으로 고정이라, 창 폭도 사이드바를 접었는지에 따라 정해 둔다.
+    /// 사이드바 폭. 창 폭은 사이드바 + 도구 화면(460)으로 고정해 둔다.
     /// (오른쪽 칸은 폭을 얼마든지 늘릴 수 있어서, 정해 두지 않으면 창이 기본 크기로 넓게 열린다)
+    /// 사이드바를 접어도 Finder처럼 창은 그대로이고, 도구 화면이 가운데에 놓인다.
     static let sidebarWidth: CGFloat = 190
 
     public init(model: AppModel) {
@@ -19,7 +19,7 @@ public struct MainView: View {
     }
 
     public var body: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView {
             SidebarView(model: model)
                 .navigationSplitViewColumnWidth(min: Self.sidebarWidth, ideal: Self.sidebarWidth, max: Self.sidebarWidth)
         } detail: {
@@ -35,7 +35,7 @@ public struct MainView: View {
                     }
                 }
         }
-        .frame(width: columns == .detailOnly ? ToolDetail.width : Self.sidebarWidth + ToolDetail.width)
+        .frame(width: Self.sidebarWidth + ToolDetail.width)
     }
 }
 
