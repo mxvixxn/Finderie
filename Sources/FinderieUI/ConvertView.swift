@@ -18,7 +18,9 @@ public final class ConvertModel: ObservableObject {
 
     let urls: [URL]
     let settings: AppSettings
-    @Published var phase: Phase = .scanning
+    @Published var phase: Phase = .scanning { didSet { onPhaseChange?() } }
+    /// 일하는 중인지가 바뀔 수 있을 때 (AppModel이 사이드바 진행 표시를 다시 계산한다)
+    var onPhaseChange: (@MainActor () -> Void)?
     @Published var fraction: Double = 0
     @Published var currentName = ""
     private var cancel = CancelToken()
@@ -27,11 +29,14 @@ public final class ConvertModel: ObservableObject {
     /// 다 바꿨을 때 (AppModel이 최근 작업에 남긴다)
     var onDone: (@MainActor () -> Void)?
 
-    /// 끝났을 때만 값이 있는 최근 작업 한 줄
+    /// 끝났을 때만 값이 있는 최근 작업 한 줄. 사진마다 따로 실패를 받아서 모두 실패해도 '끝남'이 되므로,
+    /// 담은 사진이 하나도 없으면 남기지 않는다. 장수는 완료 카드처럼 그대로 담은 사진까지 센다.
     var historyItem: HistoryItem? {
         guard case .done(let outcome) = phase, let folder = outcome.folder, let format = ranFormat else { return nil }
+        let count = outcome.made + outcome.same
+        guard count > 0 else { return nil }
         return HistoryItem(id: UUID(), name: folder.lastPathComponent, isCompress: false,
-                           detail: "사진 변환 · \(format.title) \(outcome.made)장", path: folder.path, date: Date(),
+                           detail: "사진 변환 · \(format.title) \(count)장", path: folder.path, date: Date(),
                            tool: .convert)
     }
 

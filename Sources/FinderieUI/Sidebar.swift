@@ -31,7 +31,7 @@ public struct SidebarView: View {
 
     private func rows(_ tabs: [AppTab]) -> some View {
         ForEach(tabs) { tab in
-            SidebarRow(tab: tab, busy: model.isBusy(tab))
+            SidebarRow(tab: tab, busy: model.busyTabs.contains(tab))
                 .tag(tab)
         }
     }

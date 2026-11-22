@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import FinderieUI
 
@@ -45,6 +46,35 @@ final class SidebarModelTests: XCTestCase {
         model.jobs = [Job(kind: .extract, inputs: [file], target: nil)] // .queued
         XCTAssertTrue(model.isBusy(.zip))
         XCTAssertFalse(model.isBusy(.history))
+    }
+
+    /// 도구가 멈추면 사이드바 진행 표시가 꺼지고, 화면이 다시 그려지도록 알린다
+    func testBusyTabsClearsWhenToolStops() {
+        model.convert = ConvertModel(urls: [file], settings: model.settings)
+        XCTAssertEqual(model.busyTabs, [.convert])
+        var fired = 0
+        let sub = model.objectWillChange.sink { fired += 1 }
+        model.convert!.phase = .failed("x", retry: nil)
+        XCTAssertEqual(model.busyTabs, [])
+        XCTAssertGreaterThan(fired, 0)
+        sub.cancel()
+    }
+
+    func testBusyTabsFollowsJobPhase() {
+        let job = Job(kind: .extract, inputs: [file], target: nil)
+        model.jobs = [job]
+        XCTAssertEqual(model.busyTabs, [.zip])
+        job.phase = .failed
+        XCTAssertEqual(model.busyTabs, [])
+    }
+
+    /// 최근 작업을 고른 채 Dock 아이콘이나 '다음으로 열기'로 파일이 들어오면 압축 · 풀기로 처리한다
+    func testOpenWhileOnHistoryGoesToZip() {
+        model.settings.tab = .history
+        model.settings.skipCompressOptions = false
+        model.open([file])
+        XCTAssertEqual(model.settings.tab, .zip)
+        XCTAssertNotNil(model.compressDraft)
     }
 
     /// Finder 우클릭 요청은 다른 도구가 일하는 중이어도 그 도구 화면으로 옮긴다

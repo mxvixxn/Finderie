@@ -127,7 +127,9 @@ public final class Job: ObservableObject, Identifiable {
     let password: String?
     let cancelToken = CancelToken()
 
-    @Published var phase: Phase = .queued
+    @Published var phase: Phase = .queued { didSet { onPhaseChange?() } }
+    /// 일하는 중인지가 바뀔 수 있을 때 (AppModel이 사이드바 진행 표시를 다시 계산한다)
+    var onPhaseChange: (@MainActor () -> Void)?
     @Published var fraction: Double = 0
     @Published var currentName = ""
     @Published var totalBytes: UInt64 = 0
@@ -204,17 +206,40 @@ struct DragInfo {
 @MainActor
 public final class AppModel: ObservableObject {
     public let settings: AppSettings
-    @Published public internal(set) var jobs: [Job] = []
+    @Published public internal(set) var jobs: [Job] = [] {
+        didSet {
+            for job in jobs { job.onPhaseChange = { [weak self] in self?.refreshBusy() } }
+            refreshBusy()
+        }
+    }
     @Published var history: [HistoryItem] = []
     @Published var preview: PreviewModel?
     /// 압축 전에 옵션을 확인하는 카드 (nil이면 없음)
     @Published var compressDraft: CompressDraft?
-    /// 보내기 준비 탭의 진행 상태 (nil이면 파일을 기다린다)
-    @Published var prep: PrepModel?
-    /// 용량 줄이기 탭의 진행 상태
-    @Published var shrink: ShrinkModel?
-    /// 변환 탭의 진행 상태
-    @Published var convert: ConvertModel?
+    /// 보내기 준비 화면의 진행 상태 (nil이면 파일을 기다린다)
+    @Published var prep: PrepModel? {
+        didSet {
+            prep?.onPhaseChange = { [weak self] in self?.refreshBusy() }
+            refreshBusy()
+        }
+    }
+    /// 용량 줄이기 화면의 진행 상태
+    @Published var shrink: ShrinkModel? {
+        didSet {
+            shrink?.onPhaseChange = { [weak self] in self?.refreshBusy() }
+            refreshBusy()
+        }
+    }
+    /// 사진 형식 바꾸기 화면의 진행 상태
+    @Published var convert: ConvertModel? {
+        didSet {
+            convert?.onPhaseChange = { [weak self] in self?.refreshBusy() }
+            refreshBusy()
+        }
+    }
+    /// 사이드바에서 진행 표시를 달 도구들. 도구·작업의 상태가 바뀔 때마다 다시 계산하고,
+    /// 달라졌을 때만 바꿔서 진행률이 오를 때마다 창 전체를 다시 그리지 않는다.
+    @Published private(set) var busyTabs: Set<AppTab> = []
     @Published var dragInfo: DragInfo?
     @Published var isDropTargeted = false
 
@@ -290,6 +315,14 @@ public final class AppModel: ObservableObject {
         accept(urls)
     }
 
+    /// Dock 아이콘이나 Finder의 '다음으로 열기'로 들어온 파일.
+    /// 최근 작업 화면은 파일을 받지 않으니, 그때는 압축 · 풀기로 옮겨서 처리한다 (조용히 버리지 않는다).
+    public func open(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        if settings.tab == .history { settings.tab = .zip }
+        accept(urls)
+    }
+
     /// Finder 우클릭 → "Windows로 보낼 준비"
     public func prepareNow(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
@@ -343,6 +376,11 @@ public final class AppModel: ObservableObject {
         case .zip: return jobs.contains(where: \.isActive)
         case .history: return false
         }
+    }
+
+    private func refreshBusy() {
+        let now = Set(AppTab.allCases.filter { isBusy($0) })
+        if now != busyTabs { busyTabs = now }
     }
 
     func startPrep(_ urls: [URL]) {

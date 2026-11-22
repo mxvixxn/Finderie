@@ -45,14 +45,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Dock 아이콘이나 Finder의 '다음으로 열기'로 들어온 파일: 창에 놓은 것과 똑같이 처리한다.
     func application(_ application: NSApplication, open urls: [URL]) {
         let files = urls.filter(\.isFileURL)
-        if !files.isEmpty { model.accept(files) }
+        if !files.isEmpty { model.open(files) }
     }
 
     /// 창이 받은 주소. SwiftUI는 창이 있으면 파일 열기도 여기로 보낸다.
     /// Finder 확장에서 온 finderie:// 주소는 FinderLink로 비밀 값을 확인한 뒤 처리한다.
     func handleLink(_ url: URL) {
         if url.isFileURL {
-            model.accept([url])
+            model.open([url])
             return
         }
         let action: FinderLink.Action

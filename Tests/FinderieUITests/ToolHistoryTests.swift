@@ -37,6 +37,35 @@ final class ToolHistoryTests: XCTestCase {
         XCTAssertEqual(item.path, outcome.folder?.path)
     }
 
+    /// 사진이 모두 실패한 변환은 '끝남'이어도 최근 작업에 남기지 않는다
+    func testAllFailedConvertLeavesNoHistory() async throws {
+        let bad = dir.appendingPathComponent("bad.png")
+        try Data("not a png".utf8).write(to: bad)
+        model.settings.convertFormat = .jpg
+        model.convertNow([bad])
+        await waitUntil { if case .ready = self.model.convert?.phase { return true }; return false }
+        guard case .ready(let items) = model.convert!.phase else { return XCTFail("not ready: \(model.convert!.phase)") }
+        XCTAssertEqual(items.count, 1)
+        model.convert!.run(items)
+        await waitUntil { if case .done = self.model.convert?.phase { return true }; return false }
+        guard case .done(let outcome) = model.convert!.phase else { return XCTFail("not done: \(model.convert!.phase)") }
+        XCTAssertEqual(outcome.made + outcome.same, 0)
+        XCTAssertTrue(model.history.isEmpty)
+    }
+
+    /// 이미 그 형식이라 그대로 복사한 사진도 장수에 센다 (완료 카드와 같은 수)
+    func testSameFormatPhotoCountsInHistory() async throws {
+        let jpg = dir.appendingPathComponent("b.jpg")
+        try Self.writeImage(to: jpg, type: .jpeg)
+        model.settings.convertFormat = .jpg
+        model.convertNow([jpg])
+        await waitUntil { if case .ready = self.model.convert?.phase { return true }; return false }
+        guard case .ready(let items) = model.convert!.phase else { return XCTFail("not ready: \(model.convert!.phase)") }
+        model.convert!.run(items)
+        await waitUntil { !self.model.history.isEmpty }
+        XCTAssertEqual(model.history.first?.detail, "사진 변환 · JPG 1장")
+    }
+
     /// 실패한 도구 작업은 최근 작업에 남기지 않는다
     func testFailedToolLeavesNoHistory() {
         let convert = ConvertModel(urls: [png], settings: model.settings)
@@ -56,11 +85,16 @@ final class ToolHistoryTests: XCTestCase {
 
     /// 4×4 빨간 PNG
     private static func writePNG(to url: URL) throws {
+        try writeImage(to: url, type: .png)
+    }
+
+    /// 4×4 빨간 그림을 주어진 형식으로
+    private static func writeImage(to url: URL, type: UTType) throws {
         let ctx = CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
         ctx.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
-        let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+        let dest = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)!
         CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
         guard CGImageDestinationFinalize(dest) else { throw CocoaError(.fileWriteUnknown) }
     }

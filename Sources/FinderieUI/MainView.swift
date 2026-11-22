@@ -188,7 +188,7 @@ struct DropWell: View {
 
 }
 
-/// 창 전체가 파일을 받는다. 들어오는 순간 무엇인지 미리 계산해서 놓는 칸에 보여 준다.
+/// 도구 화면(사이드바 오른쪽)이 파일을 받는다. 들어오는 순간 무엇인지 미리 계산해서 놓는 칸에 보여 준다.
 struct FileDropDelegate: DropDelegate {
     let model: AppModel
 

@@ -17,7 +17,9 @@ public final class PrepModel: ObservableObject {
 
     let urls: [URL]
     let settings: AppSettings
-    @Published var phase: Phase = .scanning
+    @Published var phase: Phase = .scanning { didSet { onPhaseChange?() } }
+    /// 일하는 중인지가 바뀔 수 있을 때 (AppModel이 사이드바 진행 표시를 다시 계산한다)
+    var onPhaseChange: (@MainActor () -> Void)?
     @Published var enabled: Set<SendPrep.Fix> = Set(SendPrep.Fix.allCases)
     @Published var fraction: Double = 0
     @Published var currentName = ""
