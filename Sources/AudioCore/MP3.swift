@@ -185,3 +185,97 @@ public enum MP3 {
                        id3v2: id3v2, id3v1: id3v1, headerFrame: headerFrame)
     }
 }
+
+// MARK: - 자르기
+
+extension MP3 {
+    /// 가장 가까운 프레임 경계로 맞춘 프레임 번호 구간. 0…frames.count 안이고, 최소 1프레임이다.
+    public static func frames(_ info: MP3Info, start: Double, end: Double) -> Range<Int> {
+        let count = info.frames.count
+        func boundary(_ t: Double) -> Int {
+            let v = (t / info.frameDuration).rounded()
+            guard v.isFinite else { return v > 0 ? count : 0 }
+            return Int(min(max(v, 0), Double(count)))
+        }
+        var lo = boundary(start)
+        var hi = boundary(end)
+        if hi <= lo {
+            hi = min(lo + 1, count)
+            if hi <= lo { lo = max(hi - 1, 0) }
+        }
+        return lo..<hi
+    }
+
+    /// ID3v2 + (원본에 머리 프레임이 있었으면) 새 Xing/Info 프레임 + 고른 프레임 + ID3v1.
+    /// 프레임 바이트는 그대로 옮긴다 (다시 인코딩하지 않는다). APE 태그는 옮기지 않는다.
+    public static func cut(_ data: Data, _ info: MP3Info, frames range: Range<Int>) -> Data {
+        func bytes(_ r: Range<Int>) -> Data { data[(data.startIndex + r.lowerBound)..<(data.startIndex + r.upperBound)] }
+        var out = Data()
+        out.reserveCapacity(cutSize(info, frames: range))
+        if let id3v2 = info.id3v2 { out.append(bytes(id3v2)) }
+        if let header = newHeaderFrame(info, frames: range) { out.append(header) }
+        // 이어진 프레임은 한 번에 옮긴다
+        var run: Range<Int>?
+        for frame in info.frames[range] {
+            if let current = run, current.upperBound == frame.lowerBound {
+                run = current.lowerBound..<frame.upperBound
+            } else {
+                if let current = run { out.append(bytes(current)) }
+                run = frame
+            }
+        }
+        if let current = run { out.append(bytes(current)) }
+        if let id3v1 = info.id3v1 { out.append(bytes(id3v1)) }
+        return out
+    }
+
+    /// cut(...).count와 항상 같다 (데이터 없이 계산)
+    public static func cutSize(_ info: MP3Info, frames range: Range<Int>) -> Int {
+        (info.id3v2?.count ?? 0)
+            + (info.headerFrame == nil ? 0 : headerFrameShape(info).length)
+            + audioBytes(info, frames: range)
+            + (info.id3v1?.count ?? 0)
+    }
+
+    private static func audioBytes(_ info: MP3Info, frames range: Range<Int>) -> Int {
+        info.frames[range].reduce(0) { $0 + $1.count }
+    }
+
+    /// 새 머리 프레임의 머리: 첫 오디오 프레임을 본떠 padding 0, CRC 없음.
+    /// 태그와 숫자가 들어가지 않을 만큼 짧으면 비트레이트 번호를 올린다.
+    private static func headerFrameShape(_ info: MP3Info) -> FrameHeader {
+        var raw = (info.firstHeader & ~(UInt32(1) << 9)) | (UInt32(1) << 16)
+        var shape = FrameHeader(raw)!
+        let needed = 4 + shape.sideInfoLength + 16
+        var index = shape.bitrateIndex
+        while shape.length < needed && index < 14 {
+            index += 1
+            raw = (raw & ~(UInt32(0xF) << 12)) | (UInt32(index) << 12)
+            shape = FrameHeader(raw)!
+        }
+        return shape
+    }
+
+    /// 원본에 Xing/Info/VBRI가 있었을 때만 새로 쓴다. 남길 프레임의 비트레이트가 모두 같으면 "Info", 아니면 "Xing".
+    /// flags 3(프레임 수 · 바이트 수)만 넣고 TOC · LAME 확장 정보(앞뒤 무음 길이)는 넣지 않는다 — 자른 뒤에는 맞지 않는다.
+    private static func newHeaderFrame(_ info: MP3Info, frames range: Range<Int>) -> Data? {
+        guard info.headerFrame != nil else { return nil }
+        let shape = headerFrameShape(info)
+        let rates = info.bitrateIndexes[range]
+        let isCBR = rates.allSatisfy { $0 == rates.first }
+        var frame = Data(count: shape.length)
+        func put(_ value: UInt32, at offset: Int) {
+            frame[offset] = UInt8(value >> 24)
+            frame[offset + 1] = UInt8((value >> 16) & 0xFF)
+            frame[offset + 2] = UInt8((value >> 8) & 0xFF)
+            frame[offset + 3] = UInt8(value & 0xFF)
+        }
+        put(shape.raw, at: 0)
+        let tagAt = 4 + shape.sideInfoLength
+        frame.replaceSubrange(tagAt..<(tagAt + 4), with: Data((isCBR ? "Info" : "Xing").utf8))
+        put(3, at: tagAt + 4)
+        put(UInt32(range.count), at: tagAt + 8)
+        put(UInt32(shape.length + audioBytes(info, frames: range)), at: tagAt + 12)
+        return frame
+    }
+}
