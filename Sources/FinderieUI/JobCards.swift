@@ -175,12 +175,16 @@ struct DoneCard: View {
 struct ResultChip: View {
     let url: URL
     let isZip: Bool
+    /// 있으면 폴더 대신 이 아이콘 (소리 파일 등)
+    var symbol: String? = nil
 
     var body: some View {
         HStack(spacing: 12) {
             Group {
                 if isZip {
                     ZipperGlyph(size: 26)
+                } else if let symbol {
+                    Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.sky)
                 } else {
                     Image(systemName: "folder.fill").font(.system(size: 18)).foregroundStyle(Theme.skyLight)
                 }

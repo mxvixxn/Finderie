@@ -63,6 +63,8 @@ public struct ToolDetail: View {
                 ShrinkScreen(model: model)
             } else if settings.tab == .convert {
                 ConvertScreen(model: model)
+            } else if settings.tab == .audio {
+                AudioScreen(model: model)
             } else if let preview = model.preview {
                 PreviewView(preview: preview, model: model)
                 JobSections(model: model) // Finder에서 온 작업도 가려지지 않게

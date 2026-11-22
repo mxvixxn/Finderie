@@ -4,7 +4,7 @@ import ZipCore
 /// 화면 확인 도구(finderie-snap)가 상태를 만들 때 쓰는 통로. 앱 자체는 쓰지 않는다.
 @MainActor
 public enum SnapshotSupport {
-    /// tool: "compress" · "extract" · "prep" · "shrink" · "convert"
+    /// tool: "compress" · "extract" · "prep" · "shrink" · "convert" · "audio"
     public static func addHistory(_ model: AppModel, name: String, tool: String, detail: String, path: String, minutesAgo: Double) {
         let tool = HistoryItem.Tool(rawValue: tool) ?? .compress
         model.history.append(HistoryItem(id: UUID(), name: name, isCompress: tool == .compress, detail: detail,
@@ -89,6 +89,21 @@ public enum SnapshotSupport {
     public static func runConvert(_ model: AppModel) {
         guard let convert = model.convert, case .ready(let items) = convert.phase else { return }
         convert.run(items)
+    }
+
+    /// 소리 자르기 · 바꾸기로 파일 열기 (Finder 우클릭과 같은 길)
+    public static func openAudio(_ model: AppModel, _ url: URL) {
+        model.audioNow([url])
+    }
+
+    public static func setAudioSelection(_ model: AppModel, start: Double, end: Double) {
+        model.audio?.setStart(start)
+        model.audio?.setEnd(end)
+    }
+
+    /// 고르기 화면에서 [저장]
+    public static func saveAudio(_ model: AppModel) {
+        model.audio?.save()
     }
 
     public static func setShrinkTab(_ model: AppModel) {

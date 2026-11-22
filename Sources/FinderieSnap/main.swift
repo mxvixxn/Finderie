@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import ZipCore
 import FinderieUI
+import AudioCore
 
 // 화면 상태를 PNG로 그린다. 실제 작업(압축, 풀기, 오류)은 진짜로 실행해서 그 결과를 그린다.
 //   finderie-snap <출력 폴더> <작업 폴더>
@@ -18,6 +19,25 @@ guard args.count == 3 else {
 }
 let outDir = URL(fileURLWithPath: args[1])
 let work = URL(fileURLWithPath: args[2])
+
+/// 말소리처럼 크기가 오르내리는 30초짜리 wav (22.05kHz 모노): 440Hz 덩어리와 조용한 틈
+func makeSpeechLikeWAV() -> Data {
+    let rate = 22050
+    let count = rate * 30
+    var pcm = Data(capacity: count * 2)
+    for i in 0..<count {
+        let t = Double(i) / Double(rate)
+        let phrase = t.truncatingRemainder(dividingBy: 3.2)
+        let gate = phrase < 2.4 ? sin(.pi * phrase / 2.4) : 0
+        let syllable = 0.55 + 0.45 * sin(2 * .pi * 3.1 * t)
+        let swell = 0.6 + 0.4 * sin(2 * .pi * t / 11)
+        let v = Int16(20000 * gate * syllable * swell * sin(2 * .pi * 440 * t))
+        let u = UInt16(bitPattern: v)
+        pcm.append(UInt8(u & 0xFF))
+        pcm.append(UInt8(u >> 8))
+    }
+    return WAV.header(format: WAV.pcm16Format(channels: 1, sampleRate: rate), dataLength: pcm.count) + pcm
+}
 
 @MainActor
 func spin(_ seconds: Double) {
@@ -205,10 +225,33 @@ MainActor.assumeIsolated {
         }
     }
 
+    // A. 소리 자르기 · 바꾸기 (작업 폴더에 "회의 녹음.wav"가 없으면 만든다)
+    let speech = work.appendingPathComponent("회의 녹음.wav")
+    if !FileManager.default.fileExists(atPath: speech.path) { try? makeSpeechLikeWAV().write(to: speech) }
+    // A1. 기다림
+    let a1 = AppModel(loadsHistory: false)
+    SnapshotSupport.show(a1, tab: .audio)
+    render("a1-audio-idle") { snapWindow(a1) }
+
+    // A2. 구간 고르기 (8초 ~ 21초)
+    let a2 = AppModel(loadsHistory: false)
+    SnapshotSupport.openAudio(a2, speech)
+    waitIdle(a2)
+    SnapshotSupport.setAudioSelection(a2, start: 8, end: 21)
+    render("a2-audio-editor") { snapWindow(a2) }
+
+    // A3. 완료 (실제로 저장한다)
+    try? FileManager.default.removeItem(at: work.appendingPathComponent("회의 녹음 (자름).wav"))
+    SnapshotSupport.saveAudio(a2)
+    waitIdle(a2)
+    render("a3-audio-done") { snapWindow(a2) }
+
     // H1. 최근 작업 (도구 세 가지, 그중 하나는 결과가 지워져서 돋보기가 흐리다)
     let h1 = AppModel(loadsHistory: false)
     SnapshotSupport.addHistory(h1, name: "홍보 자료 (줄임)", tool: "shrink", detail: "줄이기 · 84.2 MB → 21.7 MB",
                                path: work.path, minutesAgo: 2)
+    SnapshotSupport.addHistory(h1, name: "회의 녹음 (자름).wav", tool: "audio", detail: "소리 자르기 · 13.0초",
+                               path: work.path, minutesAgo: 1)
     SnapshotSupport.addHistory(h1, name: "형식 바꾼 사진", tool: "convert", detail: "사진 변환 · JPG 12장",
                                path: "/없는 경로/형식 바꾼 사진", minutesAgo: 45)
     SnapshotSupport.addHistory(h1, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
