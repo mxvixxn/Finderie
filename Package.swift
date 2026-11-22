@@ -38,6 +38,6 @@ let package = Package(
         // 화면 상태 모델 테스트 (swift test)
         .testTarget(name: "FinderieUITests", dependencies: ["FinderieUI"]),
         // 소리 파일 형식 테스트 (swift test --filter AudioCoreTests)
-        .testTarget(name: "AudioCoreTests", dependencies: ["AudioCore"]),
+        .testTarget(name: "AudioCoreTests", dependencies: ["AudioCore", "ZipCore"]),
     ]
 )

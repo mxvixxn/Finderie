@@ -68,3 +68,42 @@ extension Data {
         return (UInt32(self[i]) << 24) | (UInt32(self[i + 1]) << 16) | (UInt32(self[i + 2]) << 8) | UInt32(self[i + 3])
     }
 }
+
+// MARK: - wav
+
+extension Fixture {
+    static func le16(_ v: Int) -> Data { Data([UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)]) }
+    static func le32(_ v: Int) -> Data { Data([UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF), UInt8((v >> 16) & 0xFF), UInt8((v >> 24) & 0xFF)]) }
+
+    static func chunk(_ id: String, _ body: Data) -> Data {
+        Data(id.utf8) + le32(body.count) + body + (body.count % 2 == 1 ? Data([0]) : Data())
+    }
+
+    /// wav 파일. 샘플 바이트의 k번째 값은 UInt8(truncatingIfNeeded: k) — 비트 그대로 옮겼는지 비교하려고.
+    static func wav(channels: Int = 2, sampleRate: Int = 44100, bits: Int = 16, frames: Int, formatTag: UInt16 = 1,
+                    extensible: Bool = false, oddChunkBefore: Bool = false, listAfter: Bool = false) -> Data {
+        let blockAlign = channels * bits / 8
+        var fmt = le16(extensible ? 0xFFFE : Int(formatTag)) + le16(channels) + le32(sampleRate)
+            + le32(sampleRate * blockAlign) + le16(blockAlign) + le16(bits)
+        if extensible {
+            // cbSize 22, 유효 비트, 채널 마스크, 하위 형식 GUID (앞 2바이트가 형식 번호)
+            fmt += le16(22) + le16(bits) + le32(3) + le16(Int(formatTag))
+                + Data([0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71])
+        }
+        let samples = Data((0..<(frames * blockAlign)).map { UInt8(truncatingIfNeeded: $0) })
+        var body = Data("WAVE".utf8)
+        if oddChunkBefore { body += chunk("junk", Data([1, 2, 3])) }
+        body += chunk("fmt ", fmt) + chunk("data", samples)
+        if listAfter { body += chunk("LIST", Data("INFO".utf8)) }
+        return Data("RIFF".utf8) + le32(body.count) + body
+    }
+
+    /// 모노 16비트 PCM wav
+    static func wavPCM16(sampleRate: Int, samples: [Int16]) -> Data {
+        let fmt = le16(1) + le16(1) + le32(sampleRate) + le32(sampleRate * 2) + le16(2) + le16(16)
+        var pcm = Data(capacity: samples.count * 2)
+        for s in samples { pcm += le16(Int(UInt16(bitPattern: s))) }
+        let body = Data("WAVE".utf8) + chunk("fmt ", fmt) + chunk("data", pcm)
+        return Data("RIFF".utf8) + le32(body.count) + body
+    }
+}
