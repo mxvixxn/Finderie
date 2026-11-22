@@ -27,6 +27,8 @@ let package = Package(
         .target(name: "ConvertCore", dependencies: ["ZipCore", "CWebP"]),
         // 용량 줄이기 (사진, 영상, PDF, Office 문서, 소리)
         .target(name: "ShrinkCore", dependencies: ["ZipCore", "ConvertCore"]),
+        // 소리 자르기 · 바꾸기 (mp3 프레임 자르기, wav 자르기, mp3 → wav)
+        .target(name: "AudioCore", dependencies: ["ZipCore"]),
         // 앱 화면 (상태 모델 + SwiftUI 뷰). 앱과 화면 확인 도구가 함께 쓴다.
         .target(name: "FinderieUI", dependencies: ["ZipCore", "ShrinkCore", "ConvertCore"]),
         .executableTarget(name: "Finderie", dependencies: ["ZipCore", "FinderieUI"]),
@@ -35,5 +37,7 @@ let package = Package(
         .executableTarget(name: "FinderieSnap", dependencies: ["ZipCore", "FinderieUI"]),
         // 화면 상태 모델 테스트 (swift test)
         .testTarget(name: "FinderieUITests", dependencies: ["FinderieUI"]),
+        // 소리 파일 형식 테스트 (swift test --filter AudioCoreTests)
+        .testTarget(name: "AudioCoreTests", dependencies: ["AudioCore"]),
     ]
 )
