@@ -81,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         case .prepare: model.prepareNow(items)
         case .shrink: model.shrinkNow(items)
         case .convert: model.convertNow(items)
+        case .audio: model.audioNow(items)
         case .compress: model.compressNow(items)
         case .extract: model.extractNow(items)
         }

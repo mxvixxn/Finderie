@@ -1,7 +1,8 @@
 import Cocoa
 import FinderSync
 
-/// Finder 우클릭 메뉴 맨 위에 "Windows로 보낼 준비", "용량 줄이기", "압축 / 풀기"를 넣는 Finder 확장.
+/// Finder 우클릭 메뉴 맨 위에 "Windows로 보낼 준비", "용량 줄이기", "사진 형식 바꾸기",
+/// "소리 자르기 · 바꾸기"(mp3 · wav 하나를 골랐을 때), "압축 / 풀기"를 넣는 Finder 확장.
 ///
 /// 확장은 샌드박스 안에서 돌아서 파일을 직접 만지지 않는다. 고른 파일 경로를 finderie:// 주소로
 /// Finderie 앱에 넘기기만 한다. 다른 곳(웹사이트 등)이 이 주소를 흉내 내지 못하도록, 확장만 아는
@@ -26,6 +27,9 @@ final class FinderSync: FIFinderSync {
         actions.addItem(withTitle: "Windows로 보낼 준비", action: #selector(prepare(_:)), keyEquivalent: "")
         actions.addItem(withTitle: "용량 줄이기", action: #selector(shrink(_:)), keyEquivalent: "")
         actions.addItem(withTitle: "사진 형식 바꾸기", action: #selector(convert(_:)), keyEquivalent: "")
+        if selected.count == 1, ["mp3", "wav", "wave"].contains(selected[0].pathExtension.lowercased()) {
+            actions.addItem(withTitle: "소리 자르기 · 바꾸기", action: #selector(audio(_:)), keyEquivalent: "")
+        }
         actions.addItem(withTitle: "압축", action: #selector(compress(_:)), keyEquivalent: "")
         if selected.allSatisfy({ $0.pathExtension.lowercased() == "zip" }) {
             actions.addItem(withTitle: "풀기", action: #selector(extract(_:)), keyEquivalent: "")
@@ -50,6 +54,7 @@ final class FinderSync: FIFinderSync {
     @objc private func prepare(_ sender: AnyObject?) { send("prepare") }
     @objc private func shrink(_ sender: AnyObject?) { send("shrink") }
     @objc private func convert(_ sender: AnyObject?) { send("convert") }
+    @objc private func audio(_ sender: AnyObject?) { send("audio") }
     @objc private func compress(_ sender: AnyObject?) { send("compress") }
     @objc private func extract(_ sender: AnyObject?) { send("extract") }
 

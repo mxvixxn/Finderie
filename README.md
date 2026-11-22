@@ -69,9 +69,21 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 - **Zip64**: 4GB 넘는 파일·압축 파일, 65,535개 넘는 파일
 - **백그라운드 모드**, **외장 드라이브 자동 감지(순차 읽기)**
 
+## 소리 자르기 · 바꾸기
+
+길이나 용량 제한에 맞춰 소리 파일을 급하게 줄일 때 쓴다. mp3나 wav 파일 **하나**를 열어 파형 위 손잡이 두 개로
+남길 구간을 고르고, 원본 옆에 `<이름> (자름).mp3` 같은 새 파일로 저장한다. 원본은 건드리지 않는다 (`Sources/AudioCore`).
+
+- **mp3는 다시 인코딩하지 않고 자른다.** mp3는 약 0.026초짜리 프레임이 이어진 구조라 프레임 사이를 끊어 붙인다.
+  음질이 그대로이고 저장이 바로 끝난다. 곡 정보·표지(ID3)는 그대로 옮기고, VBR 길이 정보(Xing)는 새로 쓴다
+- wav는 샘플을 비트 그대로 옮긴다. mp3는 16비트 wav로 바꿔 저장할 수도 있다 (자르지 않고 바꾸기만 해도 된다)
+- 구간을 고르는 동안 길이와 **저장될 크기**를 그대로 보여 준다. 듣기는 스페이스, 손잡이는 ←/→(0.1초)·⇧(1초)
+- wav → mp3는 하지 않는다. macOS는 mp3를 만들지 못해서 인코더(LAME)를 넣어야 하기 때문이다.
+  wav 용량을 줄이려면 '용량 줄이기'(AAC m4a)를 쓴다
+
 ## Finder에서 바로 쓰기
 
-파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows로 보낼 준비** / **용량 줄이기** / **사진 형식 바꾸기** / **압축** / **풀기**(ZIP을 골랐을 때).
+파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows로 보낼 준비** / **용량 줄이기** / **사진 형식 바꾸기** / **소리 자르기 · 바꾸기**(mp3·wav 하나를 골랐을 때) / **압축** / **풀기**(ZIP을 골랐을 때).
 압축은 지금 설정(한글 이름 방식, 속도)대로 바로 하고, 풀기는 미리보기 없이 기본 풀 위치에 푼다.
 창은 사이드바의 압축 · 풀기 화면으로 바뀌어 진행 카드와 완료·실패 카드를 보여 준다. 고른 파일이 사라졌거나 확장 요청을 확인할 수 없으면 경고를 띄운다.
 
@@ -102,6 +114,7 @@ zsh windows-test/make_shrink_fixture.sh <폴더>     # 사진·영상·PDF·문�
 | `Sources/FinderieSnap` | 화면 확인 도구: 실제 작업을 돌려 각 상태를 PNG로 그린다 (`finderie-snap <출력> <작업 폴더>`) |
 | `Sources/FinderieCLI` | 시험용 명령줄 도구 (`finderie-cli zip/unzip/list`) |
 | `Sources/ConvertCore` | 사진 형식 바꾸기 (ImageIO, SVG는 AppKit, WebP 저장은 libwebp) |
+| `Sources/AudioCore` | 소리 자르기 · 바꾸기 (mp3 프레임 자르기, wav 자르기, mp3 → wav, 파형) |
 | `Sources/CWebP` | libwebp v1.5.0 인코더 (BSD). 어떤 파일을 넣었는지는 `VERSION.txt` 참고 |
 | `Sources/CLibdeflate` | libdeflate v1.24 (MIT). Finderie용 수정 사항은 `VERSION.txt` 참고 |
 | `windows-test` | Windows 호환성 시험 묶음 (`make_pack.sh` → `serve.py` → VM에서 `run.ps1`) |
