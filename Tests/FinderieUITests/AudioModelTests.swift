@@ -103,6 +103,43 @@ final class AudioModelTests: XCTestCase {
         XCTAssertFalse(canRetry)
     }
 
+    /// 손잡이를 누르기만 하면 고르기만 하고 옮기지 않는다. 끌면 잡은 자리 기준으로 옮긴다 (누른 위치로 튀지 않는다).
+    func testClickingHandleDoesNotMoveIt() async throws {
+        let m = await opened(AudioFixture.wav(seconds: 2), "a.wav")
+        m.setStart(0.4)
+        m.activeHandle = .end
+        m.drag(.start, by: 0)
+        m.endDrag()
+        XCTAssertEqual(m.start, 0.4, accuracy: 1e-9)
+        XCTAssertEqual(m.activeHandle, .start)
+        m.drag(.start, by: 0.3)
+        m.drag(.start, by: 0.5)
+        m.endDrag()
+        XCTAssertEqual(m.start, 0.9, accuracy: 1e-9)
+    }
+
+    /// Xing 프레임 수가 실제보다 많은 mp3도 열린다
+    func testStaleXingMP3Loads() async throws {
+        var info = Data([0xFF, 0xFB, 0x90, 0x00]) + Data(count: 413)
+        info.replaceSubrange(36..<40, with: Data("Info".utf8))
+        // flags 3, 1000프레임, 1001 × 417바이트 (실제로는 500프레임뿐)
+        info.replaceSubrange(40..<52, with: Data([0, 0, 0, 3, 0, 0, 0x03, 0xE8, 0x00, 0x06, 0x5E, 0x89]))
+        let m = await opened(info + AudioFixture.mp3(frames: 500), "half.mp3")
+        guard case .ready = m.phase else { return XCTFail("not ready: \(m.phase)") }
+        XCTAssertEqual(m.end, 500 * 1152 / 44100.0, accuracy: 1e-9)
+    }
+
+    /// 여는 중에 멈추면 끝난다 (잘못 놓은 긴 파일을 기다리지 않게)
+    func testStoppedOpenEnds() async throws {
+        let m = AudioModel(url: AudioFixture.write(AudioFixture.wav(seconds: 2), "a.wav", in: dir))
+        m.stop()
+        m.load()
+        await waitUntil { if case .failed = m.phase { return true }; return false }
+        guard case .failed(let message, let canRetry) = m.phase else { return XCTFail("not failed: \(m.phase)") }
+        XCTAssertEqual(message, "열기를 멈췄어요")
+        XCTAssertFalse(canRetry)
+    }
+
     func testClipLengthFormatting() {
         XCTAssertEqual(Fmt.clipLength(45.34), "45.3초")
         XCTAssertEqual(Fmt.clipLength(92.7), "1분 32.7초")

@@ -37,7 +37,9 @@ public struct AudioClip: Sendable {
             let info = try MP3.parse(data)
             let pcmLength: Int
             do {
-                pcmLength = Int(try AVAudioFile(forReading: url).length)
+                // macOS는 Xing 머리의 프레임 수를 믿는다. 실제보다 많게 적힌 파일(내려받다 만 파일 등)이 있어서
+                // 프레임 표로 센 샘플 수를 넘지 않게 한다 — 파형 · 손잡이 · wav 저장이 같은 길이를 쓴다.
+                pcmLength = min(Int(try AVAudioFile(forReading: url).length), info.frames.count * info.samplesPerFrame)
             } catch {
                 throw AudioError.unreadableMP3
             }
@@ -65,6 +67,9 @@ public struct AudioClip: Sendable {
         case .wav(let info): return info.frameCount
         }
     }
+
+    /// 샘플 수 (파형과 wav 저장의 기준)
+    public var sampleCount: Int { sampleTotal }
 
     /// 구간을 0…duration 안으로
     private func clamped(_ range: ClosedRange<Double>) -> ClosedRange<Double> {
@@ -166,7 +171,11 @@ public struct AudioClip: Sendable {
             var written = 0
             while written < count {
                 if cancel.isCancelled { throw ZipError.cancelled }
-                try file.read(into: buffer, frameCount: AVAudioFrameCount(min(Int(chunk), count - written)))
+                do {
+                    try file.read(into: buffer, frameCount: AVAudioFrameCount(min(Int(chunk), count - written)))
+                } catch where written > 0 {
+                    break // 파일이 생각보다 일찍 끝남 — 남은 자리는 아래에서 무음으로 채운다
+                }
                 let got = Int(buffer.frameLength)
                 if got == 0 { break }
                 var out = Data(count: got * channels * 2)

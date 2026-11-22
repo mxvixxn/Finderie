@@ -5,9 +5,11 @@ import ZipCore
 /// 파형 그림에 쓸 칸별 크기
 public enum Waveform {
     /// buckets칸마다 모든 채널의 최대 절댓값 (0…1). AVAudioFile로 64k 프레임씩 읽는다.
-    public static func peaks(_ url: URL, buckets: Int, cancel: CancelToken) throws -> [Float] {
+    /// frames를 주면 그 샘플 수까지만 본다 (AudioClip.sampleCount — 손잡이와 같은 길이).
+    /// 파일이 생각보다 일찍 끝나면 거기까지만 그린다.
+    public static func peaks(_ url: URL, buckets: Int, frames limit: Int? = nil, cancel: CancelToken) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
-        let total = Int(file.length)
+        let total = min(Int(file.length), limit ?? Int.max)
         var peaks = [Float](repeating: 0, count: max(buckets, 0))
         guard total > 0, buckets > 0 else { return peaks }
         let chunk: AVAudioFrameCount = 65536
@@ -17,7 +19,11 @@ public enum Waveform {
         var position = 0
         while position < total {
             if cancel.isCancelled { throw ZipError.cancelled }
-            try file.read(into: buffer, frameCount: chunk)
+            do {
+                try file.read(into: buffer, frameCount: AVAudioFrameCount(min(Int(chunk), total - position)))
+            } catch where position > 0 {
+                break
+            }
             let got = Int(buffer.frameLength)
             if got == 0 { break }
             // 이 덩어리를 칸 경계로 나눠 칸마다 최대 크기를 한 번에 구한다

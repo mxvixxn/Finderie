@@ -29,7 +29,12 @@ struct AudioFlow: View {
     var body: some View {
         switch audio.phase {
         case .loading:
-            ToolHeader(title: audio.title, subtitle: "여는 중…", isFolder: false) {}
+            ToolHeader(title: audio.title, subtitle: "여는 중…", isFolder: false) {
+                IconButton(systemName: "xmark", label: "멈추기", filled: true) {
+                    audio.stop()
+                    model.audio = nil
+                }
+            }
             ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80).card()
         case .ready:
             if let clip = audio.clip {
@@ -217,11 +222,12 @@ struct WaveformView: View {
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("wave"))
                     .onChanged { value in
-                        audio.activeHandle = which
                         focused = true
-                        let t = time(value.location.x, width)
-                        if which == .start { audio.setStart(t) } else { audio.setEnd(t) }
+                        // 잡은 자리에서 끈 만큼만 옮긴다 (누르기만 하면 고르기만 한다)
+                        let dt = width > 0 ? Double(value.translation.width / width) * duration : 0
+                        audio.drag(which, by: dt)
                     }
+                    .onEnded { _ in audio.endDrag() }
             )
             .help(which == .start ? "시작 손잡이" : "끝 손잡이")
             .accessibilityElement()

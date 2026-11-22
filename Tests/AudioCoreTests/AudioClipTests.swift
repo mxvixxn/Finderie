@@ -98,6 +98,20 @@ final class AudioClipTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("a (자름).wav").path))
     }
 
+    /// Xing 프레임 수가 실제보다 많은 mp3(내려받다 만 파일, 엉성하게 자른 파일)도 열리고, 파형과 wav 저장이 된다
+    func testStaleXingCountStillOpens() throws {
+        let data = Fixture.mp3(frames: 500, head: Fixture.headerFrame("Info", frames: 1000, bytes: 1001 * 417))
+        let url = Fixture.write(data, "half.mp3", in: dir)
+        let clip = try AudioClip.open(url)
+        XCTAssertEqual(clip.duration, 500 * fd, accuracy: 1e-9)
+        XCTAssertEqual(clip.sampleCount, 500 * 1152)
+        XCTAssertTrue(clip.isWhole(0...clip.duration, as: .wav))
+        let peaks = try Waveform.peaks(url, buckets: 100, frames: clip.sampleCount, cancel: CancelToken())
+        XCTAssertEqual(peaks.count, 100)
+        let out = try clip.save(0...1.0, as: .wav, progress: { _ in }, cancel: CancelToken())
+        XCTAssertEqual(try WAV.parse(Data(contentsOf: out)).frameCount, 44100)
+    }
+
     func testPeaks() throws {
         let samples = [Int16](repeating: 0, count: 5000) + [Int16](repeating: 16384, count: 5000)
         let url = Fixture.write(Fixture.wavPCM16(sampleRate: 8000, samples: samples), "p.wav", in: dir)

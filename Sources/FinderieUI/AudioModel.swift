@@ -99,7 +99,8 @@ public final class AudioModel: ObservableObject {
         Task.detached(priority: .userInitiated) {
             let result = Result { () throws -> (AudioClip, [Float]) in
                 let clip = try AudioClip.open(url)
-                return (clip, try Waveform.peaks(url, buckets: AudioModel.bucketCount, cancel: token))
+                let peaks = try Waveform.peaks(url, buckets: AudioModel.bucketCount, frames: clip.sampleCount, cancel: token)
+                return (clip, peaks)
             }
             await MainActor.run {
                 switch result {
@@ -110,6 +111,8 @@ public final class AudioModel: ObservableObject {
                     self.end = clip.duration
                     self.output = clip.format
                     self.phase = .ready
+                case .failure(ZipError.cancelled):
+                    self.phase = .failed("열기를 멈췄어요", canRetry: false)
                 case .failure(let error):
                     self.phase = .failed(error.localizedDescription, canRetry: false)
                 }
@@ -130,6 +133,22 @@ public final class AudioModel: ObservableObject {
         stopPlayback()
         end = max(min(t, clip.duration), start + Self.minLength)
     }
+
+    /// 끌기 시작할 때의 손잡이 시각
+    private var dragOrigin: Double?
+
+    /// 손잡이 끌기. 처음 불릴 때 그 손잡이를 고르고 잡은 자리를 기억한다.
+    /// 누르기만 하면(dt 0) 고르기만 하고 옮기지 않는다 — 누른 위치로 튀지 않게, 잡은 자리에서 dt초만큼 옮긴다.
+    func drag(_ handle: Handle, by dt: Double) {
+        if dragOrigin == nil {
+            activeHandle = handle
+            dragOrigin = handle == .start ? start : end
+        }
+        guard dt != 0, let origin = dragOrigin else { return }
+        if handle == .start { setStart(origin + dt) } else { setEnd(origin + dt) }
+    }
+
+    func endDrag() { dragOrigin = nil }
 
     /// 마지막으로 만진 손잡이를 옮긴다 (←/→ 0.1초, ⇧ 1초)
     func nudge(by seconds: Double) {
@@ -172,7 +191,7 @@ public final class AudioModel: ObservableObject {
         }
     }
 
-    /// 저장 멈추기
+    /// 여는 중이나 저장 중인 일 멈추기
     func stop() { cancel.cancel() }
 
     /// 완료 → 같은 파일, 같은 구간으로 다시 고르기
