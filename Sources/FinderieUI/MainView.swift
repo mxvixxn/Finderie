@@ -198,6 +198,7 @@ struct FileDropDelegate: DropDelegate {
         case .prep: free = model.prep?.isBusy != true
         case .shrink: free = model.shrink?.isBusy != true
         case .convert: free = model.convert?.isBusy != true
+        case .audio: free = model.audio?.isBusy != true
         case .zip: free = model.preview == nil && model.compressDraft == nil
         case .history: free = false
         }

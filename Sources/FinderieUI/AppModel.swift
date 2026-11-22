@@ -32,7 +32,7 @@ public enum ExtractDestination: String, CaseIterable, Identifiable, Sendable {
 
 /// 사이드바에서 고르는 도구. 원시값은 저장된 설정(@AppStorage("tab"))이라 바꾸지 않는다.
 public enum AppTab: String, CaseIterable, Identifiable, Sendable {
-    case prep, shrink, convert, zip, history
+    case prep, shrink, convert, audio, zip, history
     public var id: String { rawValue }
 
     public var title: String {
@@ -40,6 +40,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .prep: return "Windows로 보낼 준비"
         case .shrink: return "용량 줄이기"
         case .convert: return "사진 형식 바꾸기"
+        case .audio: return "소리 자르기 · 바꾸기"
         case .zip: return "압축 · 풀기"
         case .history: return "최근 작업"
         }
@@ -51,6 +52,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
         case .prep: return "wand.and.stars"
         case .shrink: return "arrow.down.right.and.arrow.up.left"
         case .convert: return "photo.on.rectangle"
+        case .audio: return "waveform"
         case .zip: return "doc.zipper"
         case .history: return "clock"
         }
@@ -59,7 +61,7 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
     /// 사이드바의 묶음과 순서. 새 도구는 여기에 한 줄 더한다.
     static let sidebarSections: [SidebarSection] = [
         SidebarSection(title: "보내기", tabs: [.prep, .shrink]),
-        SidebarSection(title: "바꾸기", tabs: [.convert]),
+        SidebarSection(title: "바꾸기", tabs: [.convert, .audio]),
         SidebarSection(title: "압축", tabs: [.zip]),
         SidebarSection(title: nil, tabs: [.history]),
     ]
@@ -251,6 +253,14 @@ public final class AppModel: ObservableObject {
             refreshBusy()
         }
     }
+    /// 소리 자르기 · 바꾸기 화면의 상태. 바뀌면 이전 파일의 재생을 멈춘다.
+    @Published var audio: AudioModel? {
+        didSet {
+            if oldValue !== audio { oldValue?.stopPlayback() }
+            audio?.onPhaseChange = { [weak self] in self?.refreshBusy() }
+            refreshBusy()
+        }
+    }
     /// 사이드바에서 진행 표시를 달 도구들. 도구·작업의 상태가 바뀔 때마다 다시 계산하고,
     /// 달라졌을 때만 바꿔서 진행률이 오를 때마다 창 전체를 다시 그리지 않는다.
     @Published private(set) var busyTabs: Set<AppTab> = []
@@ -281,6 +291,7 @@ public final class AppModel: ObservableObject {
         case .prep: startPrep(urls); return
         case .shrink: startShrink(urls); return
         case .convert: startConvert(urls); return
+        case .audio: startAudio(urls); return
         case .history: return // 최근 작업 화면은 파일을 받지 않는다
         case .zip: break
         }
@@ -322,6 +333,7 @@ public final class AppModel: ObservableObject {
         case .prep: message = "Windows로 보낼 파일이나 폴더를 고르세요"
         case .shrink: message = "용량을 줄일 파일이나 폴더를 고르세요"
         case .convert: message = "형식을 바꿀 사진이나 폴더를 고르세요"
+        case .audio: message = "자르거나 바꿀 mp3나 wav 파일을 고르세요"
         case .zip: message = "ZIP을 고르면 풀고, 다른 파일이나 폴더를 고르면 압축해요"
         case .history: return
         }
@@ -368,6 +380,29 @@ public final class AppModel: ObservableObject {
         model.scan()
     }
 
+    /// Finder 우클릭 → "소리 자르기 · 바꾸기"
+    public func audioNow(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        settings.tab = .audio
+        startAudio(urls)
+    }
+
+    /// 소리는 한 번에 하나씩 연다. 여러 개면 하나를 골라 열지 않고 안내한다 (놓은 순서를 사용자가 모른다).
+    func startAudio(_ urls: [URL]) {
+        guard let first = urls.first, audio?.isBusy != true else { return }
+        let model = AudioModel(url: first)
+        if urls.count > 1 {
+            model.phase = .failed("소리 파일은 한 번에 하나씩 자를 수 있어요", canRetry: false)
+            audio = model
+            return
+        }
+        model.onDone = { [weak self, weak model] in
+            if let item = model?.historyItem { self?.addHistory(item) }
+        }
+        audio = model
+        model.load()
+    }
+
     func startShrink(_ urls: [URL]) {
         if shrink?.isBusy == true { return }
         let model = ShrinkModel(urls: urls, settings: settings)
@@ -378,8 +413,10 @@ public final class AppModel: ObservableObject {
         model.scan()
     }
 
-    /// 보내기 준비 · 줄이기 · 사진 변환 중 하나라도 일하는 중인지
-    var isToolBusy: Bool { prep?.isBusy == true || shrink?.isBusy == true || convert?.isBusy == true }
+    /// 보내기 준비 · 줄이기 · 사진 변환 · 소리 중 하나라도 일하는 중인지
+    var isToolBusy: Bool {
+        prep?.isBusy == true || shrink?.isBusy == true || convert?.isBusy == true || audio?.isBusy == true
+    }
 
     /// 사이드바 줄 옆에 진행 표시를 달지. 일하는 중에도 다른 도구로 옮길 수 있고, 각 도구의 상태는 그대로 남는다.
     func isBusy(_ tab: AppTab) -> Bool {
@@ -387,6 +424,7 @@ public final class AppModel: ObservableObject {
         case .prep: return prep?.isBusy == true
         case .shrink: return shrink?.isBusy == true
         case .convert: return convert?.isBusy == true
+        case .audio: return audio?.isBusy == true
         case .zip: return jobs.contains(where: \.isActive)
         case .history: return false
         }

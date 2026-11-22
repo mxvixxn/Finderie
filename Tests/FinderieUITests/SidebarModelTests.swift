@@ -7,6 +7,8 @@ final class SidebarModelTests: XCTestCase {
     private var model: AppModel!
     private var dir: URL!
     private var file: URL!
+    private var wav: URL!
+    private var wav2: URL!
 
     override func setUp() async throws {
         let suite = "FinderieUITests"
@@ -16,6 +18,8 @@ final class SidebarModelTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         file = dir.appendingPathComponent("a.txt")
         try Data().write(to: file)
+        wav = AudioFixture.write(AudioFixture.wav(seconds: 1), "a.wav", in: dir)
+        wav2 = AudioFixture.write(AudioFixture.wav(seconds: 1), "b.wav", in: dir)
     }
 
     override func tearDown() async throws {
@@ -24,12 +28,12 @@ final class SidebarModelTests: XCTestCase {
 
     func testSidebarSectionsOrder() {
         XCTAssertEqual(AppTab.sidebarSections.map(\.title), ["보내기", "바꾸기", "압축", nil])
-        XCTAssertEqual(AppTab.sidebarSections.flatMap(\.tabs), [.prep, .shrink, .convert, .zip, .history])
+        XCTAssertEqual(AppTab.sidebarSections.flatMap(\.tabs), [.prep, .shrink, .convert, .audio, .zip, .history])
     }
 
     func testSidebarTitles() {
         XCTAssertEqual(AppTab.allCases.map(\.title),
-                       ["Windows로 보낼 준비", "용량 줄이기", "사진 형식 바꾸기", "압축 · 풀기", "최근 작업"])
+                       ["Windows로 보낼 준비", "용량 줄이기", "사진 형식 바꾸기", "소리 자르기 · 바꾸기", "압축 · 풀기", "최근 작업"])
     }
 
     /// 저장된 @AppStorage("tab") 값이 업데이트 뒤에도 같은 도구를 가리켜야 한다
@@ -46,6 +50,40 @@ final class SidebarModelTests: XCTestCase {
         model.jobs = [Job(kind: .extract, inputs: [file], target: nil)] // .queued
         XCTAssertTrue(model.isBusy(.zip))
         XCTAssertFalse(model.isBusy(.history))
+        model.audio = AudioModel(url: file) // 처음 상태 .loading = 일하는 중
+        XCTAssertTrue(model.isBusy(.audio))
+    }
+
+    func testAcceptOnAudioTabOpensOneFile() {
+        model.settings.tab = .audio
+        model.accept([wav])
+        XCTAssertNotNil(model.audio)
+        XCTAssertNil(model.convert)
+        XCTAssertTrue(model.jobs.isEmpty)
+    }
+
+    /// 여러 개를 놓으면 하나를 골라 열지 않고 안내한다 (놓은 순서를 사용자가 모른다)
+    func testManyFilesAreRefused() {
+        model.settings.tab = .audio
+        model.accept([wav, wav2])
+        guard case .failed(let message, let canRetry) = model.audio?.phase else { return XCTFail("not failed") }
+        XCTAssertEqual(message, "소리 파일은 한 번에 하나씩 자를 수 있어요")
+        XCTAssertFalse(canRetry)
+    }
+
+    /// Finder 우클릭 → 소리 자르기 · 바꾸기
+    func testAudioNowSwitchesTab() {
+        model.settings.tab = .zip
+        model.audioNow([wav])
+        XCTAssertEqual(model.settings.tab, .audio)
+        XCTAssertNotNil(model.audio)
+    }
+
+    func testStartAudioIgnoredWhileBusy() {
+        model.audioNow([wav])
+        let first = model.audio // .loading
+        model.audioNow([wav2])
+        XCTAssertTrue(model.audio === first)
     }
 
     /// 도구가 멈추면 사이드바 진행 표시가 꺼지고, 화면이 다시 그려지도록 알린다
