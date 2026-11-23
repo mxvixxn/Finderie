@@ -162,16 +162,16 @@ struct ConvertFlow: View {
             .padding(16)
             .card()
         case .done(let outcome):
-            ConvertDoneCard(model: model, outcome: outcome, format: model.settings.convertFormat)
+            FitScrollView { ConvertDoneCard(model: model, outcome: outcome, format: model.settings.convertFormat) }
         case .failed(let message, let retry):
-            ToolFailureCard(title: "바꾸지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: "바꾸지 못했어요", message: message) {
                 Button("처음으로") { model.convert = nil }
                 if let retry {
                     Button("다시 해 보기") { convert.phase = .ready(retry) }
                 } else {
                     Button("다시 찾기") { convert.scan() }
                 }
-            }
+            } }
         }
     }
 }
@@ -230,7 +230,7 @@ struct ConvertReportView: View {
                     DisclosureCount(count: items.count, expanded: $expanded)
                 }
                 if expanded {
-                    ScrollView {
+                    FitScrollView {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(items) { item in
                                 HStack {
@@ -242,7 +242,6 @@ struct ConvertReportView: View {
                         }
                     }
                     .frame(maxHeight: 180)
-                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 14)

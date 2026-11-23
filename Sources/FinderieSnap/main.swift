@@ -154,7 +154,7 @@ MainActor.assumeIsolated {
         SnapshotSupport.runPrepCopy(p3)
         waitIdle(p3)
         print(SnapshotSupport.describePrep(p3))
-        renderWindow("p4-prep-done", p3)
+        renderWindow("p4-prep-done", also: true, p3)
         SnapshotSupport.setTab(p3, prep: false)
     }
     let shrinkFolder = work.appendingPathComponent("홍보 자료")
@@ -175,7 +175,7 @@ MainActor.assumeIsolated {
         SnapshotSupport.runShrinkCopy(s2)
         waitIdle(s2, timeout: 180)
         print(SnapshotSupport.describeShrink(s2))
-        renderWindow("s3-shrink-done", s2)
+        renderWindow("s3-shrink-done", also: true, s2)
         SnapshotSupport.setTab(s2, prep: false)
     }
     let convertFolder = work.appendingPathComponent("사진 모음")
@@ -195,7 +195,7 @@ MainActor.assumeIsolated {
         // C3. 완료 (실제로 바꾼다)
         SnapshotSupport.runConvert(c2)
         waitIdle(c2)
-        renderWindow("c3-convert-done", c2)
+        renderWindow("c3-convert-done", also: true, c2)
         SnapshotSupport.setTab(c2, prep: false)
     }
     if FileManager.default.fileExists(atPath: lockedZip.path) {
@@ -258,7 +258,7 @@ MainActor.assumeIsolated {
     try? FileManager.default.removeItem(at: work.appendingPathComponent("회의 녹음 (자름).wav"))
     SnapshotSupport.saveAudio(a2)
     waitIdle(a2)
-    renderWindow("a3-audio-done", a2)
+    renderWindow("a3-audio-done", also: true, a2)
 
     // H1. 최근 작업 (도구 세 가지, 그중 하나는 결과가 지워져서 돋보기가 흐리다)
     let h1 = AppModel(loadsHistory: false)
@@ -299,14 +299,24 @@ MainActor.assumeIsolated {
     SnapshotSupport.show(draft, tab: .zip)
     SnapshotSupport.showCompressDraft(draft, urls: [folder])
     waitIdle(draft)
-    renderWindow("2b-compress-options", draft)
+    renderWindow("2b-compress-options", also: true, draft)
 
     // 3. 미리보기 (실제 Windows CP949 ZIP을 읽는다)
     let preview = AppModel(loadsHistory: false)
     SnapshotSupport.show(preview, tab: .zip)
     SnapshotSupport.showPreview(preview, zip: windowsZip)
     waitIdle(preview)
-    renderWindow("3-preview", preview)
+    renderWindow("3-preview", also: true, preview)
+
+    // 3b. 파일이 많은 ZIP 미리보기를 짧은 창에서: 아래 풀 위치 · 풀기 줄이 보여야 한다
+    let manyZip = work.appendingPathComponent("분기 자료.zip")
+    if FileManager.default.fileExists(atPath: manyZip.path) {
+        let manyPreview = AppModel(loadsHistory: false)
+        SnapshotSupport.show(manyPreview, tab: .zip)
+        SnapshotSupport.showPreview(manyPreview, zip: manyZip)
+        waitIdle(manyPreview)
+        render("3b-preview-many-min", size: minSize) { snapWindow(manyPreview) }
+    }
 
     // 4. 작업 중 (예시 값)
     let working = AppModel(loadsHistory: false)

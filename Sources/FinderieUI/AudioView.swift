@@ -53,14 +53,14 @@ struct AudioFlow: View {
             .padding(16)
             .card()
         case .done(let saved):
-            AudioDoneCard(audio: audio, model: model, saved: saved)
+            FitScrollView { AudioDoneCard(audio: audio, model: model, saved: saved) }
         case .failed(let message, let canRetry):
-            ToolFailureCard(title: canRetry ? "저장하지 못했어요" : "열지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: canRetry ? "저장하지 못했어요" : "열지 못했어요", message: message) {
                 Button("처음으로") { model.audio = nil }
                 if canRetry {
                     Button("다시 해 보기") { audio.phase = .ready }
                 }
-            }
+            } }
         }
     }
 }

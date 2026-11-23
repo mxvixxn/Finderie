@@ -198,16 +198,16 @@ struct ShrinkFlow: View {
             .padding(16)
             .card()
         case .done(_, let outcome):
-            ShrinkDoneCard(model: model, outcome: outcome)
+            FitScrollView { ShrinkDoneCard(model: model, outcome: outcome) }
         case .failed(let message, let retry):
-            ToolFailureCard(title: "줄이지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: "줄이지 못했어요", message: message) {
                 Button("처음으로") { model.shrink = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { shrink.phase = .ready(retry) }
                 } else {
                     Button("다시 재기") { shrink.scan() }
                 }
-            }
+            } }
         }
     }
 

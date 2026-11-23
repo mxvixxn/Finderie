@@ -244,16 +244,16 @@ struct PrepFlow: View {
             .padding(16)
             .card()
         case .done(let report, let outcome, let zip):
-            PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip)
+            FitScrollView { PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip) }
         case .failed(let message, let retry):
-            ToolFailureCard(title: "준비하지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: "준비하지 못했어요", message: message) {
                 Button("처음으로") { model.prep = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { prep.phase = .ready(retry) }
                 } else {
                     Button("다시 검사") { prep.scan() }
                 }
-            }
+            } }
         }
     }
 }

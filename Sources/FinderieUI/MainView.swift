@@ -63,10 +63,14 @@ public struct ToolDetail: View {
                 AudioScreen(model: model)
             } else if let preview = model.preview {
                 PreviewView(preview: preview, model: model)
-                JobSections(model: model) // Finder에서 온 작업도 가려지지 않게
+                if !model.jobs.isEmpty {
+                    FitScrollView { JobSections(model: model) } // Finder에서 온 작업도 가려지지 않게
+                }
             } else if let draft = model.compressDraft {
                 CompressConfirmView(draft: draft, model: model)
-                JobSections(model: model)
+                if !model.jobs.isEmpty {
+                    FitScrollView { JobSections(model: model) }
+                }
             } else if model.jobs.isEmpty {
                 DropWell(model: model, size: .large)
             } else {
