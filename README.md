@@ -3,7 +3,7 @@
 Windows로 파일을 보내기 전에 쓰는 Mac 도구. 받는 사람 컴퓨터에서 한글 이름이나 내용이 깨지지 않게 미리 고친다.
 압축(ZIP)은 그 옆의 부가 기능이다.
 
-## 보내기 준비 (압축 없이)
+## Windows와 공유 준비 (압축 없이)
 
 파일이나 폴더를 놓으면 먼저 검사해서 보고서를 보여 주고, 고칠 항목을 켜고 끈 뒤 고친다.
 
@@ -38,7 +38,7 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 5% 넘게 작아지지 않는 파일은 그대로 둔다. **복사본 만들기**는 `용량 줄인 파일` 폴더에, **원본 바꾸기**는 원래 파일을
 휴지통으로 옮긴다 (`Sources/ShrinkCore`).
 
-## 사진 형식 바꾸기
+## 사진 포맷 변경
 
 사진을 JPG · PNG · HEIC · WebP · AVIF · TIFF 중 하나로 바꾼다. JPG · PNG · HEIC · WebP · AVIF · TIFF · GIF · BMP · SVG를 읽는다.
 새 파일은 `형식 바꾼 사진` 폴더에 폴더 구조 그대로 만들고 원본은 건드리지 않는다 (`Sources/ConvertCore`).
@@ -48,7 +48,7 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 - SVG는 긴 변이 1024px 이상이 되게 그림으로 그린다
 - macOS는 WebP를 읽기만 하므로 WebP 저장에는 함께 넣은 libwebp를 쓴다. PNG·GIF·SVG·BMP는 무손실, 나머지는 화질 90
 
-## 압축 기능
+## 압축 및 풀기
 
 - **압축 전 옵션 확인**: 파일을 놓으면 한글 이름 방식 · 속도 · Mac 숨김 파일 빼기 · 저장 위치를 확인하고 압축한다 (설정에서 끌 수 있다)
 
@@ -69,7 +69,7 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 - **Zip64**: 4GB 넘는 파일·압축 파일, 65,535개 넘는 파일
 - **백그라운드 모드**, **외장 드라이브 자동 감지(순차 읽기)**
 
-## 소리 자르기 · 바꾸기
+## 오디오 편집
 
 길이나 용량 제한에 맞춰 소리 파일을 급하게 줄일 때 쓴다. mp3나 wav 파일 **하나**를 열어 파형 위 손잡이 두 개로
 남길 구간을 고르고, 원본 옆에 `<이름> (자름).mp3` 같은 새 파일로 저장한다. 원본은 건드리지 않는다 (`Sources/AudioCore`).
@@ -83,9 +83,9 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 
 ## Finder에서 바로 쓰기
 
-파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows로 보낼 준비** / **용량 줄이기** / **사진 형식 바꾸기** / **소리 자르기 · 바꾸기**(mp3·wav 하나를 골랐을 때) / **압축** / **풀기**(ZIP을 골랐을 때).
+파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows와 공유 준비** / **용량 줄이기** / **사진 포맷 변경** / **오디오 편집**(mp3·wav 하나를 골랐을 때) / **압축** / **풀기**(ZIP을 골랐을 때).
 압축은 지금 설정(한글 이름 방식, 속도)대로 바로 하고, 풀기는 미리보기 없이 기본 풀 위치에 푼다.
-창은 사이드바의 압축 · 풀기 화면으로 바뀌어 진행 카드와 완료·실패 카드를 보여 준다. 고른 파일이 사라졌거나 확장 요청을 확인할 수 없으면 경고를 띄운다.
+창은 사이드바의 압축 및 풀기 화면으로 바뀌어 진행 카드와 완료·실패 카드를 보여 준다. 고른 파일이 사라졌거나 확장 요청을 확인할 수 없으면 경고를 띄운다.
 
 - 메뉴 맨 위에 나오는 항목은 Finder 확장(`Extension/`, 앱 안의 `FinderieExtension.appex`)이 넣는다.
   처음 한 번 시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램 → Finderie(파일 제공자)에서 켠다.
@@ -113,8 +113,8 @@ zsh windows-test/make_shrink_fixture.sh <폴더>     # 사진·영상·PDF·문�
 | `Sources/FinderieUI` | 화면과 상태 모델: 사이드바, 놓는 칸, ZIP 미리보기, 작업 대기열·카드, 최근 작업 화면, 설정 |
 | `Sources/FinderieSnap` | 화면 확인 도구: 실제 작업을 돌려 각 상태를 PNG로 그린다 (`finderie-snap <출력> <작업 폴더>`) |
 | `Sources/FinderieCLI` | 시험용 명령줄 도구 (`finderie-cli zip/unzip/list`) |
-| `Sources/ConvertCore` | 사진 형식 바꾸기 (ImageIO, SVG는 AppKit, WebP 저장은 libwebp) |
-| `Sources/AudioCore` | 소리 자르기 · 바꾸기 (mp3 프레임 자르기, wav 자르기, mp3 → wav, 파형) |
+| `Sources/ConvertCore` | 사진 포맷 변경 (ImageIO, SVG는 AppKit, WebP 저장은 libwebp) |
+| `Sources/AudioCore` | 오디오 편집 (mp3 프레임 자르기, wav 자르기, mp3 → wav, 파형) |
 | `Sources/CWebP` | libwebp v1.5.0 인코더 (BSD). 어떤 파일을 넣었는지는 `VERSION.txt` 참고 |
 | `Sources/CLibdeflate` | libdeflate v1.24 (MIT). Finderie용 수정 사항은 `VERSION.txt` 참고 |
 | `windows-test` | Windows 호환성 시험 묶음 (`make_pack.sh` → `serve.py` → VM에서 `run.ps1`) |

@@ -46,7 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSServices</key>
   <array>
     <dict>
-      <key>NSMenuItem</key><dict><key>default</key><string>Windows로 보낼 준비</string></dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Windows와 공유 준비</string></dict>
       <key>NSMessage</key><string>prepareFiles</string>
       <key>NSPortName</key><string>Finderie</string>
       <key>NSRequiredContext</key><dict/>

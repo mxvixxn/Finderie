@@ -37,11 +37,11 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .prep: return "Windows로 보낼 준비"
+        case .prep: return "Windows와 공유 준비"
         case .shrink: return "용량 줄이기"
-        case .convert: return "사진 형식 바꾸기"
-        case .audio: return "소리 자르기 · 바꾸기"
-        case .zip: return "압축 · 풀기"
+        case .convert: return "사진 포맷 변경"
+        case .audio: return "오디오 편집"
+        case .zip: return "압축 및 풀기"
         case .history: return "최근 작업"
         }
     }
@@ -60,10 +60,9 @@ public enum AppTab: String, CaseIterable, Identifiable, Sendable {
 
     /// 사이드바의 묶음과 순서. 새 도구는 여기에 한 줄 더한다.
     static let sidebarSections: [SidebarSection] = [
-        SidebarSection(title: "보내기", tabs: [.prep, .shrink]),
-        SidebarSection(title: "바꾸기", tabs: [.convert, .audio]),
-        SidebarSection(title: "압축", tabs: [.zip]),
         SidebarSection(title: nil, tabs: [.history]),
+        SidebarSection(title: "전송", tabs: [.prep, .shrink]),
+        SidebarSection(title: "파일 관리", tabs: [.convert, .audio, .zip]),
     ]
 }
 

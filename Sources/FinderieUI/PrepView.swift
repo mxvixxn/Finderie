@@ -525,7 +525,7 @@ struct PrepDoneCard: View {
                     .frame(width: 28, height: 28)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Windows로 보낼 준비가 끝났어요").font(.headline)
+                    Text("Windows와 공유할 준비가 끝났어요").font(.headline)
                     Text(lines.isEmpty ? "바꾼 것은 없어요" : lines.joined(separator: " · "))
                         .font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
