@@ -255,38 +255,11 @@ struct AudioDoneCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text("\(Fmt.clipLength(saved.length)) · \(Fmt.bytes(saved.before)) → \(Fmt.bytes(saved.after))")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.audio = nil }
-            }
-
-            ResultChip(url: saved.url, isZip: false, symbol: "waveform")
-            HStack(spacing: 8) {
-                Button {
-                    model.reveal(saved.url)
-                } label: {
-                    Label("Finder에서 보기", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                }
-                .glassButton(prominent: true)
-                .tint(Theme.accent)
-                .controlSize(.large)
-
-                ShareLink(item: saved.url) {
-                    Label("공유…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                }
-                .glassButton()
-                .controlSize(.large)
-            }
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: title,
+                   close: ("처음으로", { model.audio = nil })) {
+            Text("\(Fmt.clipLength(saved.length)) · \(Fmt.bytes(saved.before)) → \(Fmt.bytes(saved.after))")
+        } content: {
+            ResultActions(url: saved.url, isZip: false, symbol: "waveform", model: model)
             Button {
                 audio.reopen()
             } label: {
@@ -295,8 +268,6 @@ struct AudioDoneCard: View {
             .buttonStyle(.link)
             .help("같은 구간에서 다시 골라요")
         }
-        .padding(16)
-        .card()
     }
 }
 

@@ -371,20 +371,9 @@ struct PrepReportView: View {
     }
 
     private var allGood: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title2).foregroundStyle(Theme.success)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("고칠 게 없어요").font(.headline)
-                Text(report.warnings.isEmpty ? "이대로 Windows로 보내도 괜찮아요" : "아래 항목만 확인해 주세요")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer()
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: "고칠 게 없어요") {
+            Text(report.warnings.isEmpty ? "이대로 Windows로 보내도 괜찮아요" : "아래 항목만 확인해 주세요")
         }
-        .padding(16)
-        .card()
     }
 }
 
@@ -517,53 +506,22 @@ struct PrepDoneCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Windows와 공유할 준비가 끝났어요").font(.headline)
-                    Text(lines.isEmpty ? "바꾼 것은 없어요" : lines.joined(separator: " · "))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !outcome.trashed.isEmpty {
-                        Text("바꾸기 전 파일 \(outcome.trashed.count)개는 휴지통에 있어요")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.prep = nil }
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success,
+                   title: "Windows와 공유할 준비가 끝났어요",
+                   close: ("처음으로", { model.prep = nil })) {
+            Text(lines.isEmpty ? "바꾼 것은 없어요" : lines.joined(separator: " · "))
+            if !outcome.trashed.isEmpty {
+                Text("바꾸기 전 파일 \(outcome.trashed.count)개는 휴지통에 있어요")
             }
-
+        } content: {
             if let result {
-                ResultChip(url: result, isZip: zip != nil)
-                HStack(spacing: 8) {
-                    Button {
-                        model.reveal(result)
-                    } label: {
-                        Label("Finder에서 보기", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                    }
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-
-                    ShareLink(item: result) {
-                        Label("공유…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                    }
-                    .glassButton()
-                    .controlSize(.large)
-                }
+                ResultActions(url: result, isZip: zip != nil, model: model)
             }
-
             if !report.warnings.isEmpty {
                 Label("확인할 파일 \(report.warnings.count)개는 그대로 두었어요", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(Theme.warning)
             }
         }
-        .padding(16)
-        .card()
     }
 }
 

@@ -83,22 +83,103 @@ struct ToolFailureCard<Actions: View>: View {
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2).foregroundStyle(Theme.warning)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(message).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+        ResultCard(symbol: "exclamationmark.triangle.fill", tint: Theme.warning, title: title) {
+            Text(message)
+        } content: {
             HStack { actions() }.glassButton().controlSize(.large)
         }
-        .padding(16)
-        .card()
+    }
+}
+
+/// 완료 · 실패 · 빈 상태 블록: 아이콘이 위, 제목 · 설명 · 내용이 가운데, 닫기(X)는 오른쪽 위 구석.
+/// 여러 줄 문단(실패 안내 상자 등)은 내용 쪽에서 왼쪽 정렬을 다시 건다.
+struct ResultCard<Details: View, Content: View>: View {
+    let symbol: String
+    let tint: Color
+    let title: String
+    var close: (label: String, action: () -> Void)?
+    var border: Color
+    let details: Details
+    let content: Content
+
+    init(symbol: String, tint: Color, title: String,
+         close: (label: String, action: () -> Void)? = nil, border: Color = Theme.hairline,
+         @ViewBuilder details: () -> Details, @ViewBuilder content: () -> Content) {
+        self.symbol = symbol
+        self.tint = tint
+        self.title = title
+        self.close = close
+        self.border = border
+        self.details = details()
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.title)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                VStack(spacing: 3) {
+                    Text(title).font(.headline)
+                    details.font(.callout).foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            content
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+        // 닫기 버튼 자리만큼 양쪽을 띄워서 가운데가 한쪽으로 밀리지 않게
+        .padding(.horizontal, close == nil ? 16 : 40)
+        .padding(.vertical, 16)
+        .overlay(alignment: .topTrailing) {
+            if let close {
+                IconButton(systemName: "xmark", label: close.label, filled: true, action: close.action)
+                    .padding(12)
+            }
+        }
+        .card(border: border)
+    }
+}
+
+extension ResultCard where Content == EmptyView {
+    init(symbol: String, tint: Color, title: String,
+         close: (label: String, action: () -> Void)? = nil, border: Color = Theme.hairline,
+         @ViewBuilder details: () -> Details) {
+        self.init(symbol: symbol, tint: tint, title: title, close: close, border: border,
+                  details: details, content: { EmptyView() })
+    }
+}
+
+/// 결과 파일 칩과 "Finder에서 보기 · 공유…" 버튼. 완료 카드들이 함께 쓴다.
+struct ResultActions: View {
+    let url: URL
+    let isZip: Bool
+    var symbol: String? = nil
+    let model: AppModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ResultChip(url: url, isZip: isZip, symbol: symbol)
+            HStack(spacing: 8) {
+                Button {
+                    model.reveal(url)
+                } label: {
+                    Label("Finder에서 보기", systemImage: "magnifyingglass")
+                }
+                .glassButton(prominent: true)
+                .tint(Theme.accent)
+                .controlSize(.large)
+
+                ShareLink(item: url) {
+                    Label("공유…", systemImage: "square.and.arrow.up")
+                }
+                .glassButton()
+                .controlSize(.large)
+            }
+        }
     }
 }
 

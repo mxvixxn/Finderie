@@ -344,6 +344,17 @@ MainActor.assumeIsolated {
         waitIdle(many)
     }
     render("5b-many-jobs-min", size: minSize) { snapWindow(many) }
+
+    // 5c. 아주 긴 이름의 결과 파일: 제목은 가운데에서 감기고, 결과 칩은 카드 폭에서 가운데 잘림
+    let longFolder = work.appendingPathComponent("2026년 하반기 마케팅 캠페인 최종 보고서 및 첨부 자료 모음 (디자인팀 검토 완료본, 수정 3차 반영)")
+    try? FileManager.default.createDirectory(at: longFolder, withIntermediateDirectories: true)
+    try? Data("보고서".utf8).write(to: longFolder.appendingPathComponent("요약.txt"))
+    let long = AppModel(loadsHistory: false)
+    SnapshotSupport.show(long, tab: .zip)
+    long.accept([longFolder])
+    waitIdle(long)
+    render("5c-long-name-min", size: minSize) { snapWindow(long) }
+    render("5c-long-name-wide", size: wideSize) { snapWindow(long) }
     many.settings.skipPreview = false
     many.settings.skipCompressOptions = false
     done.settings.skipPreview = false
