@@ -274,7 +274,7 @@ struct ShrinkReportView: View {
             .padding(14)
             .card()
 
-            ScrollView {
+            FitScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(report.kinds.enumerated()), id: \.element) { i, kind in
                         if i > 0 { Divider().padding(.leading, 50) }
@@ -287,8 +287,6 @@ struct ShrinkReportView: View {
                 .card()
                 .padding(.bottom, 2)
             }
-            .frame(maxHeight: 300)
-            .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
                 HStack(spacing: 8) {

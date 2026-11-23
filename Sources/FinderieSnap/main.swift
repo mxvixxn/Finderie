@@ -53,10 +53,11 @@ func waitIdle(_ model: AppModel, timeout: Double = 60) {
 }
 
 @MainActor
-func render(_ name: String, width: CGFloat? = nil, _ makeView: () -> some View) {
+func render(_ name: String, size fixed: CGSize? = nil, _ makeView: () -> some View) {
     for (scheme, suffix) in [(ColorScheme.light, "light"), (.dark, "dark")] {
         let appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)!
         let root = makeView()
+            .frame(width: fixed?.width, height: fixed?.height)
             .environment(\.colorScheme, scheme)
             .background(Color(nsColor: .windowBackgroundColor))
         let host = NSHostingView(rootView: root)
@@ -65,8 +66,7 @@ func render(_ name: String, width: CGFloat? = nil, _ makeView: () -> some View) 
                               styleMask: [.borderless], backing: .buffered, defer: false)
         window.appearance = appearance
         window.contentView = host
-        var size = host.fittingSize
-        if let width { size.width = width }
+        let size = fixed ?? host.fittingSize
         window.setContentSize(size)
         host.frame = NSRect(origin: .zero, size: size)
         host.layoutSubtreeIfNeeded()
@@ -100,8 +100,22 @@ func snapWindow(_ model: AppModel) -> some View {
             Divider()
             ToolDetail(model: model).padding(.top, 12)
         }
-        .frame(width: 460)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+}
+
+/// 창 크기 셋: 가장 작게 · 처음 여는 크기 · 아주 넓게
+let minSize = CGSize(width: WindowSizing.minWidth, height: WindowSizing.minHeight)
+let standardSize = CGSize(width: WindowSizing.defaultWidth, height: WindowSizing.defaultHeight)
+let wideSize = CGSize(width: 1200, height: 700)
+
+/// 창 장면 하나를 처음 크기로 그리고, also가 true면 가장 작게(-min) · 아주 넓게(-wide)도 그린다
+@MainActor
+func renderWindow(_ name: String, also: Bool = false, _ model: AppModel) {
+    render(name, size: standardSize) { snapWindow(model) }
+    guard also else { return }
+    render("\(name)-min", size: minSize) { snapWindow(model) }
+    render("\(name)-wide", size: wideSize) { snapWindow(model) }
 }
 
 MainActor.assumeIsolated {
@@ -123,24 +137,24 @@ MainActor.assumeIsolated {
         // P1. 보내기 준비: 기다림
         let p1 = AppModel(loadsHistory: false)
         SnapshotSupport.setTab(p1, prep: true)
-        render("p1-prep-idle") { snapWindow(p1) }
+        renderWindow("p1-prep-idle", p1)
 
         // P2. 끌고 들어옴
         SnapshotSupport.setDragging(p1, isExtract: false, summary: "폴더 1개 · 파일 15개 · 8.7 KB")
-        render("p2-prep-dragging") { snapWindow(p1) }
+        renderWindow("p2-prep-dragging", p1)
 
         // P3. 보고서 (실제로 검사한다)
         let p3 = AppModel(loadsHistory: false)
         p3.prepareNow([prepFolder])
         waitIdle(p3)
         print(SnapshotSupport.describePrep(p3))
-        render("p3-prep-report") { snapWindow(p3) }
+        renderWindow("p3-prep-report", also: true, p3)
 
         // P4. 완료 (실제로 복사본을 만든다)
         SnapshotSupport.runPrepCopy(p3)
         waitIdle(p3)
         print(SnapshotSupport.describePrep(p3))
-        render("p4-prep-done") { snapWindow(p3) }
+        renderWindow("p4-prep-done", p3)
         SnapshotSupport.setTab(p3, prep: false)
     }
     let shrinkFolder = work.appendingPathComponent("홍보 자료")
@@ -148,20 +162,20 @@ MainActor.assumeIsolated {
         // S1. 용량 줄이기: 기다림
         let s1 = AppModel(loadsHistory: false)
         SnapshotSupport.setShrinkTab(s1)
-        render("s1-shrink-idle") { snapWindow(s1) }
+        renderWindow("s1-shrink-idle", s1)
 
         // S2. 보고서 (실제로 크기를 잰다)
         let s2 = AppModel(loadsHistory: false)
         s2.shrinkNow([shrinkFolder])
         waitIdle(s2)
         print(SnapshotSupport.describeShrink(s2))
-        render("s2-shrink-report") { snapWindow(s2) }
+        renderWindow("s2-shrink-report", also: true, s2)
 
         // S3. 완료 (실제로 줄인다)
         SnapshotSupport.runShrinkCopy(s2)
         waitIdle(s2, timeout: 180)
         print(SnapshotSupport.describeShrink(s2))
-        render("s3-shrink-done") { snapWindow(s2) }
+        renderWindow("s3-shrink-done", s2)
         SnapshotSupport.setTab(s2, prep: false)
     }
     let convertFolder = work.appendingPathComponent("사진 모음")
@@ -169,19 +183,19 @@ MainActor.assumeIsolated {
         // C1. 변환: 기다림
         let c1 = AppModel(loadsHistory: false)
         SnapshotSupport.setConvertTab(c1)
-        render("c1-convert-idle") { snapWindow(c1) }
+        renderWindow("c1-convert-idle", c1)
 
         // C2. 형식 고르기 (실제로 찾는다)
         let c2 = AppModel(loadsHistory: false)
         c2.settings.convertFormat = .webp
         c2.convertNow([convertFolder])
         waitIdle(c2)
-        render("c2-convert-report") { snapWindow(c2) }
+        renderWindow("c2-convert-report", also: true, c2)
 
         // C3. 완료 (실제로 바꾼다)
         SnapshotSupport.runConvert(c2)
         waitIdle(c2)
-        render("c3-convert-done") { snapWindow(c2) }
+        renderWindow("c3-convert-done", c2)
         SnapshotSupport.setTab(c2, prep: false)
     }
     if FileManager.default.fileExists(atPath: lockedZip.path) {
@@ -190,17 +204,17 @@ MainActor.assumeIsolated {
         SnapshotSupport.setShrinkTab(l1)
         l1.extractNow([lockedZip])
         waitIdle(l1)
-        render("l1-password-needed") { snapWindow(l1) }
+        renderWindow("l1-password-needed", l1)
 
         // L2. 틀린 암호
         SnapshotSupport.retryLastFailure(l1, password: "0000")
         waitIdle(l1)
-        render("l2-wrong-password") { snapWindow(l1) }
+        renderWindow("l2-wrong-password", also: true, l1)
 
         // L3. 맞는 암호
         SnapshotSupport.retryLastFailure(l1, password: "1234")
         waitIdle(l1)
-        render("l3-unlocked") { snapWindow(l1) }
+        renderWindow("l3-unlocked", l1)
         for line in SnapshotSupport.describe(l1) { print("[locked] \(line)") }
 
         // L4. 미리보기에서 암호 입력
@@ -209,7 +223,7 @@ MainActor.assumeIsolated {
         SnapshotSupport.showPreview(l4, zip: lockedZip)
         waitIdle(l4)
         SnapshotSupport.setPreviewPassword(l4, "1234")
-        render("l4-preview-password") { snapWindow(l4) }
+        renderWindow("l4-preview-password", l4)
 
         // L5. 세부 실패 사유 (재현하기 어려운 것들)
         let samples: [(String, Error)] = [
@@ -221,7 +235,7 @@ MainActor.assumeIsolated {
             let l5 = AppModel(loadsHistory: false)
             SnapshotSupport.setTab(l5, prep: false)
             SnapshotSupport.addFailure(l5, zip: lockedZip, error: error)
-            render("l5-\(label)") { snapWindow(l5) }
+            renderWindow("l5-\(label)", l5)
         }
     }
 
@@ -231,20 +245,20 @@ MainActor.assumeIsolated {
     // A1. 기다림
     let a1 = AppModel(loadsHistory: false)
     SnapshotSupport.show(a1, tab: .audio)
-    render("a1-audio-idle") { snapWindow(a1) }
+    renderWindow("a1-audio-idle", a1)
 
     // A2. 구간 고르기 (8초 ~ 21초)
     let a2 = AppModel(loadsHistory: false)
     SnapshotSupport.openAudio(a2, speech)
     waitIdle(a2)
     SnapshotSupport.setAudioSelection(a2, start: 8, end: 21)
-    render("a2-audio-editor") { snapWindow(a2) }
+    renderWindow("a2-audio-editor", also: true, a2)
 
     // A3. 완료 (실제로 저장한다)
     try? FileManager.default.removeItem(at: work.appendingPathComponent("회의 녹음 (자름).wav"))
     SnapshotSupport.saveAudio(a2)
     waitIdle(a2)
-    render("a3-audio-done") { snapWindow(a2) }
+    renderWindow("a3-audio-done", a2)
 
     // H1. 최근 작업 (도구 세 가지, 그중 하나는 결과가 지워져서 돋보기가 흐리다)
     let h1 = AppModel(loadsHistory: false)
@@ -257,62 +271,81 @@ MainActor.assumeIsolated {
     SnapshotSupport.addHistory(h1, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
                                path: work.path, minutesAgo: 60 * 26)
     SnapshotSupport.show(h1, tab: .history)
-    render("h1-history") { snapWindow(h1) }
+    renderWindow("h1-history", also: true, h1)
 
     // H2. 최근 작업이 비었을 때
     let h2 = AppModel(loadsHistory: false)
     SnapshotSupport.show(h2, tab: .history)
-    render("h2-history-empty") { snapWindow(h2) }
+    renderWindow("h2-history-empty", h2)
 
     guard FileManager.default.fileExists(atPath: folder.path) else { return }
 
     // 1. 기다림
     let idle = AppModel(loadsHistory: false)
+    SnapshotSupport.show(idle, tab: .zip) // 앞 장면(최근 작업)의 탭 설정이 남지 않게
     SnapshotSupport.addHistory(idle, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
                                path: windowsZip.path, minutesAgo: 3)
     SnapshotSupport.addHistory(idle, name: "회의 자료_최종", tool: "extract", detail: "풀기 · 12개 파일 · 한글 이름 복원(CP949)",
                                path: folder.path, minutesAgo: 60 * 26)
-    render("1-idle") { snapWindow(idle) }
+    renderWindow("1-idle", also: true, idle)
 
     // 2. 끌고 들어옴
     SnapshotSupport.setDragging(idle, isExtract: false, summary: "폴더 1개 · 파일 236개 · 1.9 GB")
-    render("2-dragging") { snapWindow(idle) }
+    renderWindow("2-dragging", idle)
 
     // 2b. 압축 전 옵션 카드
     let draft = AppModel(loadsHistory: false)
     draft.settings.skipCompressOptions = false
+    SnapshotSupport.show(draft, tab: .zip)
     SnapshotSupport.showCompressDraft(draft, urls: [folder])
     waitIdle(draft)
-    render("2b-compress-options") { snapWindow(draft) }
+    renderWindow("2b-compress-options", draft)
 
     // 3. 미리보기 (실제 Windows CP949 ZIP을 읽는다)
     let preview = AppModel(loadsHistory: false)
+    SnapshotSupport.show(preview, tab: .zip)
     SnapshotSupport.showPreview(preview, zip: windowsZip)
     waitIdle(preview)
-    render("3-preview") { snapWindow(preview) }
+    renderWindow("3-preview", preview)
 
     // 4. 작업 중 (예시 값)
     let working = AppModel(loadsHistory: false)
+    SnapshotSupport.show(working, tab: .zip)
     SnapshotSupport.addRunningExample(working, folder: folder, zip: windowsZip)
-    render("4-working") { snapWindow(working) }
+    renderWindow("4-working", working)
 
     // 5. 완료 (실제로 풀고 압축한다)
     let done = AppModel(loadsHistory: false)
+    SnapshotSupport.show(done, tab: .zip)
     done.settings.skipPreview = true
     done.settings.skipCompressOptions = true
     done.accept([windowsZip])
     waitIdle(done)
     done.accept([folder])
     waitIdle(done)
-    render("5-done") { snapWindow(done) }
+    renderWindow("5-done", also: true, done)
 
     // 6. 오류 (실제로 암호 ZIP과 손상된 ZIP을 풀어 본다)
     let failed = AppModel(loadsHistory: false)
+    SnapshotSupport.show(failed, tab: .zip)
     failed.accept([lockedZip])
     waitIdle(failed)
     failed.accept([brokenZip])
     waitIdle(failed)
-    render("6-error") { snapWindow(failed) }
+    renderWindow("6-error", also: true, failed)
+
+    // 5b. 짧은 창에 끝난 카드가 많이 쌓임 (완료 4 · 실패 2): 카드만 스크롤되고 놓는 칸은 보여야 한다
+    let many = AppModel(loadsHistory: false)
+    SnapshotSupport.show(many, tab: .zip)
+    many.settings.skipPreview = true
+    many.settings.skipCompressOptions = true
+    for url in [windowsZip, folder, windowsZip, folder, lockedZip, brokenZip] {
+        many.accept([url])
+        waitIdle(many)
+    }
+    render("5b-many-jobs-min", size: minSize) { snapWindow(many) }
+    many.settings.skipPreview = false
+    many.settings.skipCompressOptions = false
     done.settings.skipPreview = false
     done.settings.skipCompressOptions = false
 

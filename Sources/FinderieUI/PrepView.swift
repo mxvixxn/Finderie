@@ -298,7 +298,8 @@ struct PrepReportView: View {
     var body: some View {
         PrepHeader(prep: prep, model: model, subtitle: summary)
 
-        ScrollView {
+        // 창 높이가 허락하는 만큼 보여 주고, 넘치면 스크롤
+        FitScrollView {
             VStack(spacing: 10) {
                 if fixes.isEmpty {
                     allGood
@@ -320,8 +321,6 @@ struct PrepReportView: View {
             }
             .padding(.bottom, 2)
         }
-        .frame(maxHeight: 400)
-        .fixedSize(horizontal: false, vertical: true)
 
         VStack(alignment: .leading, spacing: 12) {
             if fixes.isEmpty {

@@ -30,11 +30,26 @@ struct ToolDropWell<Glyph: View>: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 232)
+        .frame(minHeight: 232, maxHeight: .infinity) // 남는 높이를 채운다
         .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous),
                     tint: targeted ? Theme.accent.opacity(0.35) : nil, interactive: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("파일을 놓는 곳")
+    }
+}
+
+/// 내용만큼 크다가, 창이 짧으면 남는 높이까지만 차지하고 스크롤된다.
+/// (화면마다 이것 하나만 쓴다: 스크롤 안에 스크롤을 겹치지 않는다)
+struct FitScrollView<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .frame(maxHeight: contentHeight > 0 ? contentHeight : .infinity)
     }
 }
 

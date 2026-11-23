@@ -8,9 +8,8 @@ public struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
 
-    /// 사이드바 폭. 창 폭은 사이드바 + 도구 화면(460)으로 고정해 둔다.
-    /// (오른쪽 칸은 폭을 얼마든지 늘릴 수 있어서, 정해 두지 않으면 창이 기본 크기로 넓게 열린다)
-    /// 사이드바를 접어도 Finder처럼 창은 그대로이고, 도구 화면이 가운데에 놓인다.
+    /// 사이드바 폭. 창은 사용자가 늘리고 줄이며(WindowSizing), 도구 화면이 남는 폭을 다 쓴다.
+    /// 사이드바를 접어도 Finder처럼 창은 그대로이고, 도구 화면이 그 폭까지 넓어진다.
     static let sidebarWidth: CGFloat = 190
 
     public init(model: AppModel) {
@@ -35,7 +34,7 @@ public struct MainView: View {
                     }
                 }
         }
-        .frame(width: Self.sidebarWidth + ToolDetail.width)
+        .frame(minWidth: WindowSizing.minWidth, minHeight: WindowSizing.minHeight)
     }
 }
 
@@ -44,9 +43,6 @@ public struct MainView: View {
 public struct ToolDetail: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
-
-    /// 도구 화면의 폭 (사이드바를 넣기 전 창 폭 그대로)
-    static let width: CGFloat = 460
 
     public init(model: AppModel) {
         self.model = model
@@ -76,12 +72,17 @@ public struct ToolDetail: View {
             } else {
                 let active = model.jobs.filter(\.isActive)
                 let finished = model.jobs.filter { !$0.isActive }.reversed().map { $0 }
+                // 카드가 쌓여 창보다 길어지면 카드만 스크롤되고, 놓는 칸은 늘 보인다
                 if !active.isEmpty {
                     DropWell(model: model, size: .compact)
-                    ActiveSection(model: model, jobs: active)
-                    if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
+                    FitScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            ActiveSection(model: model, jobs: active)
+                            if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
+                        }
+                    }
                 } else {
-                    FinishedSection(model: model, jobs: finished)
+                    FitScrollView { FinishedSection(model: model, jobs: finished) }
                     DropWell(model: model, size: .medium)
                 }
             }
@@ -89,9 +90,10 @@ public struct ToolDetail: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 20)
-        .frame(width: Self.width)
-        // 내용이 짧은 화면에서도 사이드바 줄과 묶음 제목이 잘리지 않을 높이
-        .frame(minHeight: 360, alignment: .top)
+        // 창 크기만큼 넓어지고, 내용은 위에 붙는다
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // 넓은 창의 빈 아래쪽에 놓아도 받는다
+        .contentShape(Rectangle())
         .onDrop(of: [.fileURL], delegate: FileDropDelegate(model: model))
         .animation(.snappy(duration: 0.25), value: model.jobs.map(\.id))
         .animation(.snappy(duration: 0.2), value: settings.tab)
@@ -134,7 +136,8 @@ struct DropWell: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: size == .large ? 232 : 64)
+        // 처음 놓는 칸은 남는 높이를 채운다. 작업 카드와 같이 나오는 작은 칸은 그대로.
+        .frame(minHeight: size == .large ? 232 : 64, maxHeight: size == .large ? .infinity : 64)
         .glassSurface(in: RoundedRectangle(cornerRadius: size == .compact ? 14 : 16, style: .continuous),
                     tint: targeted ? Theme.accent.opacity(0.35) : nil, interactive: true)
         .accessibilityElement(children: .contain)
