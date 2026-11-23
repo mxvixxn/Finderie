@@ -35,7 +35,7 @@ public struct SettingsView: View {
                 }
             }
 
-            Section("보내기 준비") {
+            Section("Windows와 공유 준비") {
                 Toggle("다 하면 ZIP으로 묶기", isOn: $settings.prepMakeZip)
             }
 

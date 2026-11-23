@@ -239,7 +239,7 @@ MainActor.assumeIsolated {
         }
     }
 
-    // A. 소리 자르기 · 바꾸기 (작업 폴더에 "회의 녹음.wav"가 없으면 만든다)
+    // A. 오디오 편집 (작업 폴더에 "회의 녹음.wav"가 없으면 만든다)
     let speech = work.appendingPathComponent("회의 녹음.wav")
     if !FileManager.default.fileExists(atPath: speech.path) { try? makeSpeechLikeWAV().write(to: speech) }
     // A1. 기다림
@@ -262,11 +262,11 @@ MainActor.assumeIsolated {
 
     // H1. 최근 작업 (도구 세 가지, 그중 하나는 결과가 지워져서 돋보기가 흐리다)
     let h1 = AppModel(loadsHistory: false)
-    SnapshotSupport.addHistory(h1, name: "홍보 자료 (줄임)", tool: "shrink", detail: "줄이기 · 84.2 MB → 21.7 MB",
+    SnapshotSupport.addHistory(h1, name: "홍보 자료 (줄임)", tool: "shrink", detail: "용량 줄이기 · 84.2 MB → 21.7 MB",
                                path: work.path, minutesAgo: 2)
-    SnapshotSupport.addHistory(h1, name: "회의 녹음 (자름).wav", tool: "audio", detail: "소리 자르기 · 13.0초",
+    SnapshotSupport.addHistory(h1, name: "회의 녹음 (자름).wav", tool: "audio", detail: "오디오 편집 · 13.0초",
                                path: work.path, minutesAgo: 1)
-    SnapshotSupport.addHistory(h1, name: "형식 바꾼 사진", tool: "convert", detail: "사진 변환 · JPG 12장",
+    SnapshotSupport.addHistory(h1, name: "형식 바꾼 사진", tool: "convert", detail: "사진 포맷 변경 · JPG 12장",
                                path: "/없는 경로/형식 바꾼 사진", minutesAgo: 45)
     SnapshotSupport.addHistory(h1, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
                                path: work.path, minutesAgo: 60 * 26)

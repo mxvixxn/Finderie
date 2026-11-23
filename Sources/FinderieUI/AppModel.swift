@@ -329,7 +329,7 @@ public final class AppModel: ObservableObject {
     public func chooseFiles() {
         let message: String
         switch settings.tab {
-        case .prep: message = "Windows로 보낼 파일이나 폴더를 고르세요"
+        case .prep: message = "Windows와 공유할 파일이나 폴더를 고르세요"
         case .shrink: message = "용량을 줄일 파일이나 폴더를 고르세요"
         case .convert: message = "형식을 바꿀 사진이나 폴더를 고르세요"
         case .audio: message = "자르거나 바꿀 mp3나 wav 파일을 고르세요"

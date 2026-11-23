@@ -17,7 +17,7 @@ Windows로 파일을 보내기 전에 쓰는 Mac 도구. 받는 사람 컴퓨터
   촬영 날짜와 방향은 남긴다 (`Sources/ZipCore/Privacy.swift`)
 - **경고만**: Pages·Numbers·Keynote 문서, 인터넷 바로가기, 앱·설치 파일, 가상본·링크, 260자 넘는 경로
 
-저장 방식은 매번 고른다. **복사본 만들기**는 원본 옆 `Windows로 보낼 파일` 폴더에, **원본 고치기**는 확인 후 이름을
+저장 방식은 매번 고른다. **복사본 만들기**는 원본 옆 `Windows와 공유할 파일` 폴더에, **원본 고치기**는 확인 후 이름을
 직접 바꾸고 지우는 파일은 휴지통으로 옮긴다. 끝나고 ZIP으로 묶을 수도 있다.
 
 macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하므로, 이름을 만들고 바꾸는 일은 POSIX 함수로 한다
@@ -98,7 +98,7 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 ```bash
 ./build.sh            # Finderie.app 생성
 swift build -c release --product finderie-cli   # 시험용 명령줄 도구
-.build/release/finderie-cli scan <파일...>        # 보내기 준비 검사만
+.build/release/finderie-cli scan <파일...>        # 공유 준비 검사만
 python3 windows-test/make_prep_fixture.py <폴더>  # 문제가 고루 섞인 시험 폴더 만들기
 .build/release/finderie-cli shrink --dry <파일...>   # 용량 줄이기 예상만
 zsh windows-test/make_shrink_fixture.sh <폴더>     # 사진·영상·PDF·문서·소리 시험 폴더 만들기

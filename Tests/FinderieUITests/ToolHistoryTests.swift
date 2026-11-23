@@ -32,7 +32,7 @@ final class ToolHistoryTests: XCTestCase {
         await waitUntil { !self.model.history.isEmpty }
         let item = try XCTUnwrap(model.history.first)
         XCTAssertEqual(item.kind, .convert)
-        XCTAssertEqual(item.detail, "사진 변환 · JPG 1장")
+        XCTAssertEqual(item.detail, "사진 포맷 변경 · JPG 1장")
         guard case .done(let outcome) = model.convert!.phase else { return XCTFail("not done: \(model.convert!.phase)") }
         XCTAssertEqual(item.path, outcome.folder?.path)
     }
@@ -63,7 +63,7 @@ final class ToolHistoryTests: XCTestCase {
         guard case .ready(let items) = model.convert!.phase else { return XCTFail("not ready: \(model.convert!.phase)") }
         model.convert!.run(items)
         await waitUntil { !self.model.history.isEmpty }
-        XCTAssertEqual(model.history.first?.detail, "사진 변환 · JPG 1장")
+        XCTAssertEqual(model.history.first?.detail, "사진 포맷 변경 · JPG 1장")
     }
 
     /// 실패한 도구 작업은 최근 작업에 남기지 않는다

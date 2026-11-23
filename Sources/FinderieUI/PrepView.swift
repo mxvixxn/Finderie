@@ -36,7 +36,7 @@ public final class PrepModel: ObservableObject {
     /// 끝났을 때만 값이 있는 최근 작업 한 줄
     var historyItem: HistoryItem? {
         guard case .done(_, let outcome, let zip) = phase, let url = Self.result(outcome: outcome, zip: zip) else { return nil }
-        let detail = zip != nil ? "보내기 준비 · ZIP" : "보내기 준비 · 항목 \(outcome.items.count)개"
+        let detail = zip != nil ? "공유 준비 · ZIP" : "공유 준비 · 항목 \(outcome.items.count)개"
         return HistoryItem(id: UUID(), name: url.lastPathComponent, isCompress: false, detail: detail,
                            path: url.path, date: Date(), tool: .prep)
     }
@@ -212,7 +212,7 @@ struct PrepScreen: View {
             PrepFlow(prep: prep, model: model)
         } else {
             ToolDropWell(model: model, targetedSymbol: "wand.and.stars", targetedTitle: "놓으면 검사해요",
-                         title: "Windows로 보낼 파일을 놓으세요") {
+                         title: "Windows와 공유할 파일을 놓으세요") {
                 WandGlyph(size: 64)
             }
         }
@@ -349,7 +349,7 @@ struct PrepReportView: View {
                     }
                     .glassButton(prominent: true)
                     .tint(Theme.accent)
-                    .help("‘Windows로 보낼 파일’ 폴더에 고친 복사본을 만들어요. 원본은 그대로예요")
+                    .help("‘Windows와 공유할 파일’ 폴더에 고친 복사본을 만들어요. 원본은 그대로예요")
                 }
                 .controlSize(.large)
                 .disabled(chosen.isEmpty)

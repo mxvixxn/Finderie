@@ -40,7 +40,7 @@ public final class ShrinkModel: ObservableObject {
     var historyItem: HistoryItem? {
         guard case .done(_, let outcome) = phase, let url = Self.result(outcome) else { return nil }
         return HistoryItem(id: UUID(), name: url.lastPathComponent, isCompress: false,
-                           detail: "줄이기 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))",
+                           detail: "용량 줄이기 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))",
                            path: url.path, date: Date(), tool: .shrink)
     }
 

@@ -36,7 +36,7 @@ public final class ConvertModel: ObservableObject {
         let count = outcome.made + outcome.same
         guard count > 0 else { return nil }
         return HistoryItem(id: UUID(), name: folder.lastPathComponent, isCompress: false,
-                           detail: "사진 변환 · \(format.title) \(count)장", path: folder.path, date: Date(),
+                           detail: "사진 포맷 변경 · \(format.title) \(count)장", path: folder.path, date: Date(),
                            tool: .convert)
     }
 
