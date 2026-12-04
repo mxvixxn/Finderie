@@ -3,15 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZipCore
 
-/// Finderie 메인 창: 왼쪽 사이드바에서 도구를 고르고, 오른쪽에 그 도구 화면을 보여 준다.
+/// Finderie 메인 창: 왼쪽에 떠 있는 유리 사이드바에서 도구를 고르고, 오른쪽에 그 도구 화면을 보여 준다.
 public struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
 
-    /// 사이드바 폭. 창 폭은 사이드바 + 도구 화면(460)으로 고정해 둔다.
-    /// (오른쪽 칸은 폭을 얼마든지 늘릴 수 있어서, 정해 두지 않으면 창이 기본 크기로 넓게 열린다)
-    /// 사이드바를 접어도 Finder처럼 창은 그대로이고, 도구 화면이 가운데에 놓인다.
-    static let sidebarWidth: CGFloat = 190
+    /// 사이드바 폭(창 가장자리 여백 포함). 창 폭은 사이드바 + 도구 화면(460)으로 고정해 둔다.
+    public static let sidebarWidth: CGFloat = 200
 
     public init(model: AppModel) {
         self.model = model
@@ -19,23 +17,24 @@ public struct MainView: View {
     }
 
     public var body: some View {
-        NavigationSplitView {
-            SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: Self.sidebarWidth, ideal: Self.sidebarWidth, max: Self.sidebarWidth)
-        } detail: {
-            ToolDetail(model: model)
-                .navigationTitle(settings.tab.title)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        SettingsLink {
-                            Image(systemName: "gearshape")
-                        }
-                        .help("설정")
-                        .accessibilityLabel("설정")
+        // 창 높이는 도구 화면이 정한다. 사이드바는 그 옆에 겹쳐 놓기만 해서 창 크기에 끼어들지 않는다.
+        ToolDetail(model: model)
+            .padding(.leading, Self.sidebarWidth)
+            .overlay(alignment: .leading) {
+                SidebarView(model: model)
+                    .frame(width: Self.sidebarWidth)
+            }
+            .navigationTitle(settings.tab.title)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsLink {
+                        Image(systemName: "gearshape")
                     }
+                    .help("설정")
+                    .accessibilityLabel("설정")
                 }
-        }
-        .frame(width: Self.sidebarWidth + ToolDetail.width)
+            }
+            .frame(width: Self.sidebarWidth + ToolDetail.width)
     }
 }
 

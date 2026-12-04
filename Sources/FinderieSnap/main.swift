@@ -86,9 +86,8 @@ func render(_ name: String, width: CGFloat? = nil, _ makeView: () -> some View) 
 func snapWindow(_ model: AppModel) -> some View {
     HStack(alignment: .top, spacing: 0) {
         SidebarView(model: model)
-            .frame(width: 190)
+            .frame(width: MainView.sidebarWidth)
             .frame(maxHeight: .infinity)
-        Divider()
         VStack(spacing: 0) {
             HStack {
                 Text(model.settings.tab.title).font(.headline)
