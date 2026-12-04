@@ -51,20 +51,28 @@ struct ZipperGlyph: View {
     }
 }
 
-/// 카드 모양: 바탕 + 얇은 테두리
+/// 카드 모양. macOS 26부터는 Liquid Glass, 그 이전에는 바탕 + 얇은 테두리.
+/// border를 주면(경고 카드 등) 유리 위에도 그 색 테두리를 그린다.
 struct CardBackground: ViewModifier {
     var radius: CGFloat = 12
-    var border: Color = Theme.hairline
+    var border: Color? = nil
 
     func body(content: Content) -> some View {
-        content
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(border, lineWidth: 0.5))
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        if #available(macOS 26, *) {
+            content
+                .glassEffect(.regular, in: shape)
+                .overlay(shape.strokeBorder(border ?? .clear, lineWidth: 0.5))
+        } else {
+            content
+                .background(Theme.card, in: shape)
+                .overlay(shape.strokeBorder(border ?? Theme.hairline, lineWidth: 0.5))
+        }
     }
 }
 
 extension View {
-    func card(radius: CGFloat = 12, border: Color = Theme.hairline) -> some View {
+    func card(radius: CGFloat = 12, border: Color? = nil) -> some View {
         modifier(CardBackground(radius: radius, border: border))
     }
 }
