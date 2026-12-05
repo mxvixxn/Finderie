@@ -294,6 +294,7 @@ struct PrepReportView: View {
 
     private var fixes: [SendPrep.Fix] { SendPrep.Fix.allCases.filter { report.fixable.contains($0) } }
     private var chosen: Set<SendPrep.Fix> { prep.enabled.intersection(report.fixable) }
+    @State private var showsWindows = false
 
     var body: some View {
         PrepHeader(prep: prep, model: model, subtitle: summary)
@@ -317,6 +318,16 @@ struct PrepReportView: View {
                 }
                 if !report.warnings.isEmpty {
                     WarningCard(issues: report.warnings)
+                }
+                Button {
+                    showsWindows = true
+                } label: {
+                    Label("Windows에서 어떻게 보일지 보기", systemImage: "macwindow")
+                }
+                .buttonStyle(.link)
+                .help("고친 뒤의 이름과 폴더를 Windows 탐색기 모양으로 보여 줘요")
+                .sheet(isPresented: $showsWindows) {
+                    WindowsPreviewSheet(report: report, fixes: chosen)
                 }
             }
             .padding(.bottom, 2)
