@@ -27,19 +27,19 @@ final class SidebarModelTests: XCTestCase {
     }
 
     func testSidebarSectionsOrder() {
-        XCTAssertEqual(AppTab.sidebarSections.map(\.title), ["보내기", "바꾸기", "압축", nil])
-        XCTAssertEqual(AppTab.sidebarSections.flatMap(\.tabs), [.prep, .shrink, .convert, .audio, .zip, .history])
+        XCTAssertEqual(AppTab.sidebarSections.map(\.title), [nil, "전송", "파일 관리"])
+        XCTAssertEqual(AppTab.sidebarSections.flatMap(\.tabs), [.history, .prep, .shrink, .convert, .audio, .zip])
     }
 
     func testSidebarTitles() {
         XCTAssertEqual(AppTab.allCases.map(\.title),
-                       ["Windows로 보낼 준비", "용량 줄이기", "사진 형식 바꾸기", "소리 자르기 · 바꾸기", "압축 · 풀기", "최근 작업"])
+                       ["Windows와 공유 준비", "용량 줄이기", "사진 포맷 변경", "오디오 편집", "압축 및 풀기", "최근 작업"])
     }
 
     /// 저장된 @AppStorage("tab") 값이 업데이트 뒤에도 같은 도구를 가리켜야 한다
     func testSavedTabRawValuesUnchanged() {
-        XCTAssertEqual(["prep", "shrink", "convert", "zip"].compactMap(AppTab.init(rawValue:)),
-                       [.prep, .shrink, .convert, .zip])
+        XCTAssertEqual(["prep", "shrink", "convert", "audio", "zip", "history"].compactMap(AppTab.init(rawValue:)),
+                       [.prep, .shrink, .convert, .audio, .zip, .history])
     }
 
     func testIsBusyPerTab() {

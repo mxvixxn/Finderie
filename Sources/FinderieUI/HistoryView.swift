@@ -28,7 +28,7 @@ struct HistoryScreen: View {
                         .buttonStyle(.link)
                         .font(.callout)
                 }
-                ScrollView {
+                FitScrollView {
                     VStack(spacing: 0) {
                         ForEach(Array(model.history.enumerated()), id: \.element.id) { i, item in
                             if i > 0 { Divider().padding(.leading, 48) }
@@ -36,7 +36,6 @@ struct HistoryScreen: View {
                         }
                     }
                 }
-                .frame(height: min(CGFloat(model.history.count) * 53, 424))
                 .card()
             }
         }

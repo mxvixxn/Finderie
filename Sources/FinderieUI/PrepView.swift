@@ -36,7 +36,7 @@ public final class PrepModel: ObservableObject {
     /// 끝났을 때만 값이 있는 최근 작업 한 줄
     var historyItem: HistoryItem? {
         guard case .done(_, let outcome, let zip) = phase, let url = Self.result(outcome: outcome, zip: zip) else { return nil }
-        let detail = zip != nil ? "보내기 준비 · ZIP" : "보내기 준비 · 항목 \(outcome.items.count)개"
+        let detail = zip != nil ? "공유 준비 · ZIP" : "공유 준비 · 항목 \(outcome.items.count)개"
         return HistoryItem(id: UUID(), name: url.lastPathComponent, isCompress: false, detail: detail,
                            path: url.path, date: Date(), tool: .prep)
     }
@@ -212,7 +212,7 @@ struct PrepScreen: View {
             PrepFlow(prep: prep, model: model)
         } else {
             ToolDropWell(model: model, targetedSymbol: "wand.and.stars", targetedTitle: "놓으면 검사해요",
-                         title: "Windows로 보낼 파일을 놓으세요") {
+                         title: "Windows와 공유할 파일을 놓으세요") {
                 WandGlyph(size: 64)
             }
         }
@@ -244,16 +244,16 @@ struct PrepFlow: View {
             .padding(16)
             .card()
         case .done(let report, let outcome, let zip):
-            PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip)
+            FitScrollView { PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip) }
         case .failed(let message, let retry):
-            ToolFailureCard(title: "준비하지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: "준비하지 못했어요", message: message) {
                 Button("처음으로") { model.prep = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { prep.phase = .ready(retry) }
                 } else {
                     Button("다시 검사") { prep.scan() }
                 }
-            }
+            } }
         }
     }
 }
@@ -298,7 +298,8 @@ struct PrepReportView: View {
     var body: some View {
         PrepHeader(prep: prep, model: model, subtitle: summary)
 
-        ScrollView {
+        // 창 높이가 허락하는 만큼 보여 주고, 넘치면 스크롤
+        FitScrollView {
             VStack(spacing: 10) {
                 if fixes.isEmpty {
                     allGood
@@ -320,8 +321,6 @@ struct PrepReportView: View {
             }
             .padding(.bottom, 2)
         }
-        .frame(maxHeight: 400)
-        .fixedSize(horizontal: false, vertical: true)
 
         VStack(alignment: .leading, spacing: 12) {
             if fixes.isEmpty {
@@ -350,7 +349,7 @@ struct PrepReportView: View {
                     }
                     .glassButton(prominent: true)
                     .tint(Theme.accent)
-                    .help("‘Windows로 보낼 파일’ 폴더에 고친 복사본을 만들어요. 원본은 그대로예요")
+                    .help("‘Windows와 공유할 파일’ 폴더에 고친 복사본을 만들어요. 원본은 그대로예요")
                 }
                 .controlSize(.large)
                 .disabled(chosen.isEmpty)
@@ -372,20 +371,9 @@ struct PrepReportView: View {
     }
 
     private var allGood: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.title2).foregroundStyle(Theme.success)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("고칠 게 없어요").font(.headline)
-                Text(report.warnings.isEmpty ? "이대로 Windows로 보내도 괜찮아요" : "아래 항목만 확인해 주세요")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer()
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: "고칠 게 없어요") {
+            Text(report.warnings.isEmpty ? "이대로 Windows로 보내도 괜찮아요" : "아래 항목만 확인해 주세요")
         }
-        .padding(16)
-        .card()
     }
 }
 
@@ -518,53 +506,22 @@ struct PrepDoneCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Windows로 보낼 준비가 끝났어요").font(.headline)
-                    Text(lines.isEmpty ? "바꾼 것은 없어요" : lines.joined(separator: " · "))
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if !outcome.trashed.isEmpty {
-                        Text("바꾸기 전 파일 \(outcome.trashed.count)개는 휴지통에 있어요")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.prep = nil }
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success,
+                   title: "Windows와 공유할 준비가 끝났어요",
+                   close: ("처음으로", { model.prep = nil })) {
+            Text(lines.isEmpty ? "바꾼 것은 없어요" : lines.joined(separator: " · "))
+            if !outcome.trashed.isEmpty {
+                Text("바꾸기 전 파일 \(outcome.trashed.count)개는 휴지통에 있어요")
             }
-
+        } content: {
             if let result {
-                ResultChip(url: result, isZip: zip != nil)
-                HStack(spacing: 8) {
-                    Button {
-                        model.reveal(result)
-                    } label: {
-                        Label("Finder에서 보기", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                    }
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-
-                    ShareLink(item: result) {
-                        Label("공유…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                    }
-                    .glassButton()
-                    .controlSize(.large)
-                }
+                ResultActions(url: result, isZip: zip != nil, model: model)
             }
-
             if !report.warnings.isEmpty {
                 Label("확인할 파일 \(report.warnings.count)개는 그대로 두었어요", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(Theme.warning)
             }
         }
-        .padding(16)
-        .card()
     }
 }
 

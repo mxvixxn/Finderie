@@ -67,7 +67,7 @@ final class AudioModelTests: XCTestCase {
         let r = try await saved(m)
         XCTAssertEqual(r.url.lastPathComponent, "녹음 (자름).wav")
         XCTAssertEqual(m.historyItem?.kind, .audio)
-        XCTAssertEqual(m.historyItem?.detail, "소리 자르기 · 1.0초")
+        XCTAssertEqual(m.historyItem?.detail, "오디오 편집 · 1.0초")
         XCTAssertEqual(m.historyItem?.path, r.url.path)
     }
 
@@ -79,7 +79,7 @@ final class AudioModelTests: XCTestCase {
         m.reopen()
         m.setEnd(1.0)
         _ = try await saved(m)
-        XCTAssertEqual(m.historyItem?.detail, "소리 자르기 · WAV 1.0초")
+        XCTAssertEqual(m.historyItem?.detail, "오디오 편집 · WAV 1.0초")
     }
 
     /// 완료 뒤 '다시 고르기'는 같은 구간으로 돌아간다

@@ -3,15 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 import ZipCore
 
-/// Finderie 메인 창: 왼쪽 사이드바에서 도구를 고르고, 오른쪽에 그 도구 화면을 보여 준다.
+/// Finderie 메인 창: 왼쪽에 떠 있는 유리 사이드바에서 도구를 고르고, 오른쪽에 그 도구 화면을 보여 준다.
 public struct MainView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
 
-    /// 사이드바 폭. 창 폭은 사이드바 + 도구 화면(460)으로 고정해 둔다.
-    /// (오른쪽 칸은 폭을 얼마든지 늘릴 수 있어서, 정해 두지 않으면 창이 기본 크기로 넓게 열린다)
-    /// 사이드바를 접어도 Finder처럼 창은 그대로이고, 도구 화면이 가운데에 놓인다.
-    static let sidebarWidth: CGFloat = 190
+    /// 사이드바 폭(창 가장자리 여백 포함). 창은 사용자가 늘리고 줄이며(WindowSizing), 도구 화면이 남는 폭을 다 쓴다.
+    public static let sidebarWidth: CGFloat = 200
 
     public init(model: AppModel) {
         self.model = model
@@ -19,23 +17,24 @@ public struct MainView: View {
     }
 
     public var body: some View {
-        NavigationSplitView {
-            SidebarView(model: model)
-                .navigationSplitViewColumnWidth(min: Self.sidebarWidth, ideal: Self.sidebarWidth, max: Self.sidebarWidth)
-        } detail: {
-            ToolDetail(model: model)
-                .navigationTitle(settings.tab.title)
-                .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
-                        SettingsLink {
-                            Image(systemName: "gearshape")
-                        }
-                        .help("설정")
-                        .accessibilityLabel("설정")
+        // 사이드바는 도구 화면 왼쪽에 비워 둔 자리에 겹쳐 놓는다.
+        ToolDetail(model: model)
+            .padding(.leading, Self.sidebarWidth)
+            .overlay(alignment: .leading) {
+                SidebarView(model: model)
+                    .frame(width: Self.sidebarWidth)
+            }
+            .navigationTitle(settings.tab.title)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsLink {
+                        Image(systemName: "gearshape")
                     }
+                    .help("설정")
+                    .accessibilityLabel("설정")
                 }
-        }
-        .frame(width: Self.sidebarWidth + ToolDetail.width)
+            }
+            .frame(minWidth: WindowSizing.minWidth, minHeight: WindowSizing.minHeight)
     }
 }
 
@@ -44,9 +43,6 @@ public struct MainView: View {
 public struct ToolDetail: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
-
-    /// 도구 화면의 폭 (사이드바를 넣기 전 창 폭 그대로)
-    static let width: CGFloat = 460
 
     public init(model: AppModel) {
         self.model = model
@@ -67,21 +63,30 @@ public struct ToolDetail: View {
                 AudioScreen(model: model)
             } else if let preview = model.preview {
                 PreviewView(preview: preview, model: model)
-                JobSections(model: model) // Finder에서 온 작업도 가려지지 않게
+                if !model.jobs.isEmpty {
+                    FitScrollView { JobSections(model: model) } // Finder에서 온 작업도 가려지지 않게
+                }
             } else if let draft = model.compressDraft {
                 CompressConfirmView(draft: draft, model: model)
-                JobSections(model: model)
+                if !model.jobs.isEmpty {
+                    FitScrollView { JobSections(model: model) }
+                }
             } else if model.jobs.isEmpty {
                 DropWell(model: model, size: .large)
             } else {
                 let active = model.jobs.filter(\.isActive)
                 let finished = model.jobs.filter { !$0.isActive }.reversed().map { $0 }
+                // 카드가 쌓여 창보다 길어지면 카드만 스크롤되고, 놓는 칸은 늘 보인다
                 if !active.isEmpty {
                     DropWell(model: model, size: .compact)
-                    ActiveSection(model: model, jobs: active)
-                    if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
+                    FitScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            ActiveSection(model: model, jobs: active)
+                            if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
+                        }
+                    }
                 } else {
-                    FinishedSection(model: model, jobs: finished)
+                    FitScrollView { FinishedSection(model: model, jobs: finished) }
                     DropWell(model: model, size: .medium)
                 }
             }
@@ -89,9 +94,10 @@ public struct ToolDetail: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 20)
-        .frame(width: Self.width)
-        // 내용이 짧은 화면에서도 사이드바 줄과 묶음 제목이 잘리지 않을 높이
-        .frame(minHeight: 360, alignment: .top)
+        // 창 크기만큼 넓어지고, 내용은 위에 붙는다
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // 넓은 창의 빈 아래쪽에 놓아도 받는다
+        .contentShape(Rectangle())
         .onDrop(of: [.fileURL], delegate: FileDropDelegate(model: model))
         .animation(.snappy(duration: 0.25), value: model.jobs.map(\.id))
         .animation(.snappy(duration: 0.2), value: settings.tab)
@@ -134,7 +140,8 @@ struct DropWell: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: size == .large ? 232 : 64)
+        // 처음 놓는 칸은 남는 높이를 채운다. 작업 카드와 같이 나오는 작은 칸은 그대로.
+        .frame(minHeight: size == .large ? 232 : 64, maxHeight: size == .large ? .infinity : 64)
         .glassSurface(in: RoundedRectangle(cornerRadius: size == .compact ? 14 : 16, style: .continuous),
                     tint: targeted ? Theme.accent.opacity(0.35) : nil, interactive: true)
         .accessibilityElement(children: .contain)

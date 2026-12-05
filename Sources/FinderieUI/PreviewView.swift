@@ -282,7 +282,9 @@ struct PreviewView: View {
             }
             .padding(.vertical, 4)
         }
-        .frame(height: min(CGFloat(preview.rows.count + (preview.hiddenCount > 0 ? 1 : 0)) * 30 + 8, 270))
+        // 줄 수만큼 크다가(최대 270), 창이 짧으면 줄어들어서 아래 풀 위치 · 풀기 줄이 늘 보인다.
+        // (줄이 최대 400개라 LazyVStack을 쓰므로 높이는 재지 않고 줄 수로 계산한다)
+        .frame(maxHeight: min(CGFloat(preview.rows.count + (preview.hiddenCount > 0 ? 1 : 0)) * 30 + 8, 270))
         .card()
     }
 
