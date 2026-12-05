@@ -92,6 +92,24 @@ extension View {
         }
     }
 
+    /// 떠 있는 유리판(사이드바, 아래 알약). 가장자리의 밝은 테두리와 옅은 그림자로 판이 바탕과 구분되게 한다.
+    /// clear는 가장 투명한 유리. 글자가 지나가는 자리(아래 알약)는 겹쳐 읽히지 않게 조금 뿌연 유리를 쓴다.
+    @ViewBuilder
+    func glassPane(in shape: some Shape, clear: Bool = true) -> some View {
+        Group {
+            if #available(macOS 26, *) {
+                glassEffect(clear ? .clear : .regular, in: shape)
+            } else {
+                background(.regularMaterial, in: shape)
+            }
+        }
+        .overlay {
+            shape.stroke(Color.white.opacity(0.55), lineWidth: 1).blendMode(.plusLighter)
+            shape.stroke(Color.primary.opacity(0.10), lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+    }
+
     /// 유리 단추. prominent는 강조색이 채워진 주 단추.
     @ViewBuilder
     func glassButton(prominent: Bool = false) -> some View {

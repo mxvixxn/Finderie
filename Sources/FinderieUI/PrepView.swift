@@ -244,9 +244,9 @@ struct PrepFlow: View {
             .padding(16)
             .card()
         case .done(let report, let outcome, let zip):
-            FitScrollView { PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip) }
+            PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip)
         case .failed(let message, let retry):
-            FitScrollView { ToolFailureCard(title: "준비하지 못했어요", message: message) {
+            Group { ToolFailureCard(title: "준비하지 못했어요", message: message) {
                 Button("처음으로") { model.prep = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { prep.phase = .ready(retry) }
@@ -299,7 +299,7 @@ struct PrepReportView: View {
         PrepHeader(prep: prep, model: model, subtitle: summary)
 
         // 창 높이가 허락하는 만큼 보여 주고, 넘치면 스크롤
-        FitScrollView {
+        Group {
             VStack(spacing: 10) {
                 if fixes.isEmpty {
                     allGood

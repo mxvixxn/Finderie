@@ -198,9 +198,9 @@ struct ShrinkFlow: View {
             .padding(16)
             .card()
         case .done(_, let outcome):
-            FitScrollView { ShrinkDoneCard(model: model, outcome: outcome) }
+            ShrinkDoneCard(model: model, outcome: outcome)
         case .failed(let message, let retry):
-            FitScrollView { ToolFailureCard(title: "줄이지 못했어요", message: message) {
+            Group { ToolFailureCard(title: "줄이지 못했어요", message: message) {
                 Button("처음으로") { model.shrink = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { shrink.phase = .ready(retry) }
@@ -263,7 +263,7 @@ struct ShrinkReportView: View {
             .padding(14)
             .card()
 
-            FitScrollView {
+            Group {
                 VStack(spacing: 0) {
                     ForEach(Array(report.kinds.enumerated()), id: \.element) { i, kind in
                         if i > 0 { Divider().padding(.leading, 50) }
