@@ -13,7 +13,9 @@ struct FinderieApp: App {
                 // SwiftUI는 finderie:// 주소를 대리자가 아니라 여기로만 보낸다
                 .onOpenURL { appDelegate.handleLink($0) }
         }
-        .windowResizability(.contentSize)
+        // 사용자가 늘리고 줄일 수 있다. 최소 크기는 MainView가 정한다.
+        .defaultSize(width: WindowSizing.defaultWidth, height: WindowSizing.defaultHeight)
+        .windowResizability(.contentMinSize)
         // 툴바 제목 자리에 고른 도구 이름을 보여 준다
         .windowToolbarStyle(.unified)
 
@@ -29,6 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private lazy var services = ServiceProvider(model: model)
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // 창이 만들어지기 전에: 고정 크기 시절에 기억한 창 크기를 한 번만 버린다
+        WindowSizing.forgetFixedFrameOnce(.standard)
         // 서비스는 앱이 막 켜질 때 바로 불릴 수 있어서, 창보다 먼저 연결해 둔다
         NSApp.servicesProvider = services
     }

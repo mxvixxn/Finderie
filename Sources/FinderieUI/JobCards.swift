@@ -130,44 +130,15 @@ struct DoneCard: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(job.kind == .compress ? "압축 완료" : "풀기 완료").font(.headline)
-                    Text(job.summary).font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "카드 닫기", filled: true) { model.dismiss(job) }
-            }
-
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success,
+                   title: job.kind == .compress ? "압축 완료" : "풀기 완료",
+                   close: ("카드 닫기", { model.dismiss(job) })) {
+            Text(job.summary)
+        } content: {
             if let url = job.resultURL {
-                ResultChip(url: url, isZip: job.kind == .compress)
-                HStack(spacing: 8) {
-                    Button {
-                        model.reveal(url)
-                    } label: {
-                        Label("Finder에서 보기", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                    }
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-
-                    ShareLink(item: url) {
-                        Label("공유…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                    }
-                    .glassButton()
-                    .controlSize(.large)
-                }
+                ResultActions(url: url, isZip: job.kind == .compress, model: model)
             }
         }
-        .padding(16)
-        .card()
     }
 }
 
@@ -192,10 +163,7 @@ struct ResultChip: View {
             .frame(width: 40, height: 40)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-            }
-            Spacer(minLength: 4)
+            Text(url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
             Image(systemName: "line.3.horizontal")
                 .font(.headline)
                 .foregroundStyle(.tertiary)
@@ -221,28 +189,17 @@ struct ErrorCard: View {
 
     var body: some View {
         let f = job.failure
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2)
-                    .foregroundStyle(Theme.warning)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(f?.title ?? "작업을 마치지 못했어요").font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(f?.reason ?? "").font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if let location = f?.location {
-                        Text(location)
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                            .help(location)
-                            .textSelection(.enabled)
-                    }
-                }
+        ResultCard(symbol: "exclamationmark.triangle.fill", tint: Theme.warning,
+                   title: f?.title ?? "작업을 마치지 못했어요", border: Theme.warning.opacity(0.35)) {
+            Text(f?.reason ?? "").foregroundStyle(.primary)
+            if let location = f?.location {
+                Text(location)
+                    .font(.caption.monospaced())
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(location)
+                    .textSelection(.enabled)
             }
+        } content: {
             if f?.needsPassword == true {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
@@ -251,6 +208,7 @@ struct ErrorCard: View {
                         .focused($passwordFocused)
                         .onSubmit(unlock)
                 }
+                .frame(maxWidth: 320)
                 .onAppear { passwordFocused = true }
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -258,12 +216,12 @@ struct ErrorCard: View {
                 Text(f?.hint ?? "").font(.callout).fixedSize(horizontal: false, vertical: true)
                 Text(f?.cleanupNote ?? "").font(.callout).foregroundStyle(.secondary)
             }
+            .multilineTextAlignment(.leading) // 여러 줄 안내는 왼쪽 정렬이 읽기 쉽다
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             HStack(spacing: 8) {
-                Spacer()
                 if f?.needsPassword == true {
                     Button("닫기") { model.dismiss(job) }
                         .glassButton()
@@ -289,8 +247,6 @@ struct ErrorCard: View {
                 }
             }
         }
-        .padding(16)
-        .card(border: Theme.warning.opacity(0.35))
     }
 
     private func unlock() {

@@ -40,7 +40,7 @@ public final class ShrinkModel: ObservableObject {
     var historyItem: HistoryItem? {
         guard case .done(_, let outcome) = phase, let url = Self.result(outcome) else { return nil }
         return HistoryItem(id: UUID(), name: url.lastPathComponent, isCompress: false,
-                           detail: "줄이기 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))",
+                           detail: "용량 줄이기 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))",
                            path: url.path, date: Date(), tool: .shrink)
     }
 
@@ -198,16 +198,16 @@ struct ShrinkFlow: View {
             .padding(16)
             .card()
         case .done(_, let outcome):
-            ShrinkDoneCard(model: model, outcome: outcome)
+            FitScrollView { ShrinkDoneCard(model: model, outcome: outcome) }
         case .failed(let message, let retry):
-            ToolFailureCard(title: "줄이지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: "줄이지 못했어요", message: message) {
                 Button("처음으로") { model.shrink = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { shrink.phase = .ready(retry) }
                 } else {
                     Button("다시 재기") { shrink.scan() }
                 }
-            }
+            } }
         }
     }
 
@@ -240,20 +240,9 @@ struct ShrinkReportView: View {
         }
 
         if report.items.isEmpty {
-            HStack(spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("줄일 파일이 없어요").font(.headline)
-                    Text("사진, 영상, PDF, 무손실 음원(WAV·FLAC·ALAC 등)을 넣어 보세요")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
+            ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: "줄일 파일이 없어요") {
+                Text("사진, 영상, PDF, 무손실 음원(WAV·FLAC·ALAC 등)을 넣어 보세요")
             }
-            .padding(16)
-            .card()
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Picker("줄이는 정도", selection: $shrink.level) {
@@ -274,7 +263,7 @@ struct ShrinkReportView: View {
             .padding(14)
             .card()
 
-            ScrollView {
+            FitScrollView {
                 VStack(spacing: 0) {
                     ForEach(Array(report.kinds.enumerated()), id: \.element) { i, kind in
                         if i > 0 { Divider().padding(.leading, 50) }
@@ -287,8 +276,6 @@ struct ShrinkReportView: View {
                 .card()
                 .padding(.bottom, 2)
             }
-            .frame(maxHeight: 300)
-            .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
@@ -416,51 +403,22 @@ struct ShrinkDoneCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(outcome.shrunk > 0 ? "용량을 줄였어요" : "줄일 수 있는 게 없었어요").font(.headline)
-                    Text("\(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))" + (saved > 0 ? " · \(saved)% 줄었어요" : ""))
-                        .font(.callout).foregroundStyle(.secondary)
-                    if outcome.kept > 0 {
-                        Text("더 작아지지 않는 파일 \(outcome.kept)개는 그대로 뒀어요")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    if !outcome.trashed.isEmpty {
-                        Text("원래 파일 \(outcome.trashed.count)개는 휴지통에 있어요")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.shrink = nil }
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success,
+                   title: outcome.shrunk > 0 ? "용량을 줄였어요" : "줄일 수 있는 게 없었어요",
+                   close: ("처음으로", { model.shrink = nil })) {
+            Text("\(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))" + (saved > 0 ? " · \(saved)% 줄었어요" : ""))
+            if outcome.kept > 0 {
+                Text("더 작아지지 않는 파일 \(outcome.kept)개는 그대로 뒀어요")
             }
-
+            if !outcome.trashed.isEmpty {
+                Text("원래 파일 \(outcome.trashed.count)개는 휴지통에 있어요")
+            }
+        } content: {
             if let result {
-                ResultChip(url: result, isZip: false)
-                HStack(spacing: 8) {
-                    Button {
-                        model.reveal(result)
-                    } label: {
-                        Label("Finder에서 보기", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                    }
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-
-                    ShareLink(item: result) {
-                        Label("공유…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                    }
-                    .glassButton()
-                    .controlSize(.large)
-                }
+                ResultActions(url: result, isZip: false, model: model)
             }
-
             if !outcome.failed.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(spacing: 3) {
                     Label("줄이지 못한 파일 \(outcome.failed.count)개 (원래대로 담았어요)", systemImage: "exclamationmark.triangle")
                         .font(.callout).foregroundStyle(Theme.warning)
                     ForEach(outcome.failed.prefix(3), id: \.self) { line in
@@ -469,8 +427,6 @@ struct ShrinkDoneCard: View {
                 }
             }
         }
-        .padding(16)
-        .card()
     }
 }
 

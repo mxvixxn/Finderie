@@ -51,7 +51,7 @@ public enum SendPrep {
     }
 
     public enum Mode: String, CaseIterable, Identifiable, Sendable {
-        /// "Windows로 보낼 파일" 폴더에 고친 복사본을 만든다
+        /// "Windows와 공유할 파일" 폴더에 고친 복사본을 만든다
         case copy
         /// 원본의 이름을 바꾸고, 지운 것은 휴지통으로 옮긴다
         case inPlace
@@ -370,7 +370,7 @@ public enum SendPrep {
         switch mode {
         case .copy:
             let parent = report.roots[0].deletingLastPathComponent().path
-            let folder = uniquePath(in: parent, name: "Windows로 보낼 파일")
+            let folder = uniquePath(in: parent, name: "Windows와 공유할 파일")
             try POSIX.mkdir(folder)
             var outcome = Outcome(items: [], folder: URL(fileURLWithPath: folder))
             let rootPlan = plan(report.tree, fixes: fixes)

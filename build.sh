@@ -46,7 +46,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSServices</key>
   <array>
     <dict>
-      <key>NSMenuItem</key><dict><key>default</key><string>Windows로 보낼 준비</string></dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Windows와 공유 준비</string></dict>
       <key>NSMessage</key><string>prepareFiles</string>
       <key>NSPortName</key><string>Finderie</string>
       <key>NSRequiredContext</key><dict/>
@@ -93,7 +93,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Finder 확장: 우클릭 메뉴 맨 위의 "Windows로 보낼 준비", "용량 줄이기", "압축 / 풀기"
+# Finder 확장: 우클릭 메뉴 맨 위의 "Windows와 공유 준비", "용량 줄이기", "압축 / 풀기"
 APPEX="$APP/Contents/PlugIns/FinderieExtension.appex"
 mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources"
 cp Extension/Info.plist "$APPEX/Contents/Info.plist"

@@ -36,7 +36,7 @@ public final class ConvertModel: ObservableObject {
         let count = outcome.made + outcome.same
         guard count > 0 else { return nil }
         return HistoryItem(id: UUID(), name: folder.lastPathComponent, isCompress: false,
-                           detail: "사진 변환 · \(format.title) \(count)장", path: folder.path, date: Date(),
+                           detail: "사진 포맷 변경 · \(format.title) \(count)장", path: folder.path, date: Date(),
                            tool: .convert)
     }
 
@@ -162,16 +162,16 @@ struct ConvertFlow: View {
             .padding(16)
             .card()
         case .done(let outcome):
-            ConvertDoneCard(model: model, outcome: outcome, format: model.settings.convertFormat)
+            FitScrollView { ConvertDoneCard(model: model, outcome: outcome, format: model.settings.convertFormat) }
         case .failed(let message, let retry):
-            ToolFailureCard(title: "바꾸지 못했어요", message: message) {
+            FitScrollView { ToolFailureCard(title: "바꾸지 못했어요", message: message) {
                 Button("처음으로") { model.convert = nil }
                 if let retry {
                     Button("다시 해 보기") { convert.phase = .ready(retry) }
                 } else {
                     Button("다시 찾기") { convert.scan() }
                 }
-            }
+            } }
         }
     }
 }
@@ -230,7 +230,7 @@ struct ConvertReportView: View {
                     DisclosureCount(count: items.count, expanded: $expanded)
                 }
                 if expanded {
-                    ScrollView {
+                    FitScrollView {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(items) { item in
                                 HStack {
@@ -242,7 +242,6 @@ struct ConvertReportView: View {
                         }
                     }
                     .frame(maxHeight: 180)
-                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, 14)
@@ -269,47 +268,19 @@ struct ConvertDoneCard: View {
     let format: Convert.Format
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2).foregroundStyle(Theme.success)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(format.title)로 바꿨어요").font(.headline)
-                    Text("사진 \(outcome.made + outcome.same)장 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))")
-                        .font(.callout).foregroundStyle(.secondary)
-                    if outcome.same > 0 {
-                        Text("이미 \(format.title)인 \(outcome.same)장은 그대로 담았어요")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.convert = nil }
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success,
+                   title: "\(format.title)로 바꿨어요",
+                   close: ("처음으로", { model.convert = nil })) {
+            Text("사진 \(outcome.made + outcome.same)장 · \(Fmt.bytes(outcome.before)) → \(Fmt.bytes(outcome.after))")
+            if outcome.same > 0 {
+                Text("이미 \(format.title)인 \(outcome.same)장은 그대로 담았어요")
             }
-
+        } content: {
             if let folder = outcome.folder {
-                ResultChip(url: folder, isZip: false)
-                HStack(spacing: 8) {
-                    Button {
-                        model.reveal(folder)
-                    } label: {
-                        Label("Finder에서 보기", systemImage: "magnifyingglass").frame(maxWidth: .infinity)
-                    }
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-
-                    ShareLink(item: folder) {
-                        Label("공유…", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
-                    }
-                    .glassButton()
-                    .controlSize(.large)
-                }
+                ResultActions(url: folder, isZip: false, model: model)
             }
-
             if !outcome.failed.isEmpty {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(spacing: 3) {
                     Label("바꾸지 못한 사진 \(outcome.failed.count)장", systemImage: "exclamationmark.triangle")
                         .font(.callout).foregroundStyle(Theme.warning)
                     ForEach(outcome.failed.prefix(3), id: \.self) { line in
@@ -318,8 +289,6 @@ struct ConvertDoneCard: View {
                 }
             }
         }
-        .padding(16)
-        .card()
     }
 }
 

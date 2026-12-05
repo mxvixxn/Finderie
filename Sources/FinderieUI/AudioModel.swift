@@ -207,9 +207,9 @@ public final class AudioModel: ObservableObject {
         if !saved.cut {
             detail = "소리 변환 · \(saved.output.title)"
         } else if saved.output == clip?.format {
-            detail = "소리 자르기 · \(Fmt.clipLength(saved.length))"
+            detail = "오디오 편집 · \(Fmt.clipLength(saved.length))"
         } else {
-            detail = "소리 자르기 · \(saved.output.title) \(Fmt.clipLength(saved.length))"
+            detail = "오디오 편집 · \(saved.output.title) \(Fmt.clipLength(saved.length))"
         }
         return HistoryItem(id: UUID(), name: saved.url.lastPathComponent, isCompress: false, detail: detail,
                            path: saved.url.path, date: Date(), tool: .audio)
