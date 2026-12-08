@@ -131,26 +131,31 @@ public enum ArchiveReader {
             if symlink(l.target, l.path) != 0 { throw ZipError.posix(l.path, writing: true) }
         }
 
-        // 임시 폴더에서 제자리로
-        let tops = (try fm.contentsOfDirectory(atPath: staging.path)).sorted()
-        let destination: URL
-        if tops.count == 1, let top = tops.first {
-            var isDir: ObjCBool = false
-            fm.fileExists(atPath: staging.path + "/" + top, isDirectory: &isDir)
-            let base = isDir.boolValue ? top : (top as NSString).deletingPathExtension
-            let ext = isDir.boolValue ? "" : (top as NSString).pathExtension
-            destination = ZipWriter.uniqueURL(in: parent, base: base, ext: ext)
-            try fm.moveItem(at: staging.appendingPathComponent(top), to: destination)
-        } else {
-            destination = ZipWriter.uniqueURL(in: parent, base: stem(url), ext: "")
-            try fm.moveItem(at: staging, to: destination)
-        }
+        let destination = try place(staging, in: parent, stem: stem(url))
         report.report(1, "", force: true)
         return ZipReader.Result(destination: destination, fileCount: fileCount,
                                 encoding: usedCP949 ? .cp949 : .ascii, sequentialIO: true)
     }
 
     // MARK: - 도움
+
+    /// 임시 폴더에 푼 것을 제자리로: 맨 위 항목이 하나면 그대로, 여러 개면 압축 파일 이름의 폴더로. 이름이 겹치면 번호를 붙인다.
+    static func place(_ staging: URL, in parent: URL, stem: String) throws -> URL {
+        let fm = FileManager.default
+        let tops = (try fm.contentsOfDirectory(atPath: staging.path)).sorted()
+        if tops.count == 1, let top = tops.first {
+            var isDir: ObjCBool = false
+            fm.fileExists(atPath: staging.path + "/" + top, isDirectory: &isDir)
+            let base = isDir.boolValue ? top : (top as NSString).deletingPathExtension
+            let ext = isDir.boolValue ? "" : (top as NSString).pathExtension
+            let destination = ZipWriter.uniqueURL(in: parent, base: base, ext: ext)
+            try fm.moveItem(at: staging.appendingPathComponent(top), to: destination)
+            return destination
+        }
+        let destination = ZipWriter.uniqueURL(in: parent, base: stem, ext: "")
+        try fm.moveItem(at: staging, to: destination)
+        return destination
+    }
 
     /// libarchive가 UTF-8로 바꿔 주면 그대로, 못 바꾸면(tar의 바이트 이름) UTF-8 → CP949 순서로 읽는다.
     static func decodeName(utf8: UnsafePointer<CChar>?, raw: UnsafePointer<CChar>?) -> (String, Bool) {

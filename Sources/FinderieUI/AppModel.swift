@@ -551,10 +551,7 @@ public final class AppModel: ObservableObject {
                     }
                     await self?.finished(job, detail: "압축 · \(Fmt.bytes(size))")
                 case .extract:
-                    let r = ArchiveReader.canExtract(inputs[0])
-                        ? try ArchiveReader.extract(inputs[0], to: target, excludeMacFiles: options.excludeMacFiles,
-                                                    progress: progress, cancel: token)
-                        : try ZipReader.extract(inputs[0], to: target, options: options, progress: progress, cancel: token)
+                    let r = try AppModel.extract(inputs[0], to: target, options: options, progress: progress, cancel: token)
                     let took = Date().timeIntervalSince(began)
                     let names = AppModel.encodingNote(r.encoding)
                     await MainActor.run {
@@ -690,6 +687,31 @@ public final class AppModel: ObservableObject {
         }
     }
 
+    /// 압축 파일 하나를 푼다. ZIP은 ZipReader, 나머지는 libarchive(ArchiveReader).
+    /// 7z · RAR에 암호가 있거나 libarchive가 못 푸는 경우는 앱 안의 7-Zip이 맡는다.
+    nonisolated static func extract(_ url: URL, to target: URL?, options: ZipOptions,
+                                    progress: @escaping ProgressHandler, cancel: CancelToken) throws -> ZipReader.Result {
+        guard ArchiveReader.canExtract(url) else {
+            return try ZipReader.extract(url, to: target, options: options, progress: progress, cancel: cancel)
+        }
+        let password = options.password ?? ""
+        if !password.isEmpty, SevenZip.isAvailable {
+            return try SevenZip.extract(url, to: target, password: password, excludeMacFiles: options.excludeMacFiles,
+                                        progress: progress, cancel: cancel)
+        }
+        do {
+            return try ArchiveReader.extract(url, to: target, excludeMacFiles: options.excludeMacFiles,
+                                             progress: progress, cancel: cancel)
+        } catch ZipError.archiveEncrypted where SevenZip.isAvailable {
+            // 암호 칸을 보여 주고, 암호를 받으면 7-Zip으로 다시 푼다
+            throw ZipError.passwordRequired(url.lastPathComponent)
+        } catch ZipError.corrupt where SevenZip.isAvailable {
+            // libarchive가 모르는 압축 방식이나 나눠진 압축: 7-Zip으로 한 번 더
+            return try SevenZip.extract(url, to: target, password: nil, excludeMacFiles: options.excludeMacFiles,
+                                        progress: progress, cancel: cancel)
+        }
+    }
+
     /// 오류를 사람이 이해할 수 있는 원인과 해결 방법으로 바꾼다.
     static func failure(for error: Error, job: Job) -> Job.Failure {
         let name = job.displayName
@@ -719,7 +741,7 @@ public final class AppModel: ObservableObject {
         case .passwordRequired:
             return Job.Failure(title: "\(Fmt.quoted(name, particle: false))에 암호가 걸려 있어요",
                                reason: "풀려면 암호가 필요해요.",
-                               hint: "ZIP을 보낸 사람에게 받은 암호를 입력하세요.",
+                               hint: "압축 파일을 보낸 사람에게 받은 암호를 입력하세요.",
                                cleanupNote: "아직 아무것도 풀지 않았어요.", needsPassword: true)
         case .wrongPassword:
             return Job.Failure(title: "암호가 맞지 않아요",

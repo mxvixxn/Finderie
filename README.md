@@ -67,7 +67,12 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 - **ZIP 말고도 풀기**: 7z, RAR(4 · 5), tar, tar.gz(tgz), tar.bz2, tar.xz, tar.zst, 그리고 파일 하나만 압축한 gz · bz2 · xz · zst.
   macOS에 들어 있는 libarchive를 쓴다(`Sources/ZipCore/ArchiveReader.swift`, 헤더는 `Sources/CLibarchive`).
   숨긴 임시 폴더에 풀었다가 ZIP과 같은 규칙(맨 위 항목이 하나면 그대로, 여럿이면 폴더)으로 옮긴다. 미리보기는 ZIP만 있다.
-  암호 걸린 7z · RAR, 나눠진 압축(part1.rar, .7z.001), ALZ · EGG는 아직 풀지 못한다
+- **7z · RAR 암호와 그 밖의 경우는 7-Zip으로**: 앱 안에 7-Zip 공식 Mac용 명령줄 판(`7zz`, 26.06)을 넣었다.
+  암호 걸린 7z(이름까지 숨긴 것 포함) · RAR은 ZIP처럼 실패 카드의 암호 칸에서 암호를 받아 7-Zip으로 푼다.
+  libarchive가 모르는 압축 방식이나 나눠진 압축도 7-Zip으로 한 번 더 시도한다(`Sources/ZipCore/SevenZip.swift`).
+  암호는 명령줄이 아니라 표준 입력으로 넘기고, 한글 암호가 맞도록 UTF-8 로케일로 실행한다.
+  `build.sh`가 `Vendor/7zip/fetch.sh`로 받아(SHA-256 확인) `Contents/MacOS/7zz`에 넣는다. 받은 파일은 git에 넣지 않는다.
+  ALZ · EGG는 아직 풀지 못한다
 - **실패 이유 안내**: 암호, 손상(CRC), 공간 부족(풀기 전에 미리 확인), 권한, 파일 사라짐, FAT32 4GB 한도, 읽기 전용 디스크,
   긴 경로, 외장·네트워크 드라이브 오류를 나눠서 막힌 파일 경로와 해결 방법을 보여 준다
 - **끝나면 알림**: 창을 보고 있지 않을 때 압축·풀기가 끝나거나 실패하면 macOS 알림으로 알린다. 누르면 창이 앞으로 나온다
@@ -131,3 +136,10 @@ zsh windows-test/make_shrink_fixture.sh <폴더>     # 사진·영상·PDF·문�
 
 libdeflate — Copyright 2016 Eric Biggers, Copyright 2024 Google LLC — MIT License (`Sources/CLibdeflate/LICENSE`)
 libwebp — Copyright 2010 Google Inc. — BSD 3-Clause License (`Sources/CWebP/LICENSE`, 특허 허여 `Sources/CWebP/PATENTS`)
+
+## 함께 쓰는 오픈 소스
+
+- **7-Zip** (`7zz`, Igor Pavlov): GNU LGPL 2.1+, 일부 BSD 2/3-clause, RAR 해제 코드는 unRAR 라이선스 제한(RAR 압축기를 만드는 데 쓸 수 없음).
+  앱의 `Contents/Resources/7-Zip-License.txt`와 `Vendor/7zip/License.txt`에 원문이 있다. 소스: https://www.7-zip.org
+- **libdeflate** (MIT), **libwebp** (BSD): `Sources/CLibdeflate`, `Sources/CWebP`
+- **libarchive** (BSD): macOS에 들어 있는 것을 쓴다

@@ -10,6 +10,12 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Finderie "$APP/Contents/MacOS/Finderie"
 
+# 7-Zip(7zz): 7z · RAR 암호 풀기와 libarchive가 못 푸는 압축. 라이선스(LGPL, unRAR 제한)를 함께 넣는다.
+Vendor/7zip/fetch.sh
+cp Vendor/7zip/7zz "$APP/Contents/MacOS/7zz"
+cp Vendor/7zip/License.txt "$APP/Contents/Resources/7-Zip-License.txt"
+codesign --force --sign - "$APP/Contents/MacOS/7zz"
+
 # 아이콘: Icon Composer로 만든 Icon/AppIcon.icon을 컴파일한다.
 # macOS 26은 Assets.car의 Liquid Glass 아이콘을, 그 이전 macOS는 AppIcon.icns를 쓴다.
 xcrun actool Icon/AppIcon.icon --compile "$APP/Contents/Resources" \
