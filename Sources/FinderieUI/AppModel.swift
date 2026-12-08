@@ -282,7 +282,12 @@ public final class AppModel: ObservableObject {
 
     // MARK: 받아들이기
 
-    /// 놓거나 고르거나 Dock으로 들어온 파일. ZIP만 있으면 풀고, 아니면 압축한다.
+    /// 풀 수 있는 압축 파일인지 (ZIP은 ZipReader, 7z · RAR · tar.gz 등은 ArchiveReader)
+    public nonisolated static func isExtractable(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "zip" || ArchiveReader.canExtract(url)
+    }
+
+    /// 놓거나 고르거나 Dock으로 들어온 파일. 압축 파일만 있으면 풀고, 아니면 압축한다.
     /// chooseLocation이 true면(⌥ 누른 채 놓기) 저장 위치를 먼저 묻는다.
     public func accept(_ urls: [URL], chooseLocation: Bool = false) {
         guard !urls.isEmpty else { return }
@@ -294,9 +299,10 @@ public final class AppModel: ObservableObject {
         case .history: return // 최근 작업 화면은 파일을 받지 않는다
         case .zip: break
         }
-        let zips = urls.filter { $0.pathExtension.lowercased() == "zip" }
+        let zips = urls.filter(AppModel.isExtractable)
         if zips.count == urls.count {
-            if zips.count == 1 && !settings.skipPreview && !chooseLocation {
+            // 미리보기는 ZIP만 (7z · tar.gz 등은 바로 푼다)
+            if zips.count == 1 && zips[0].pathExtension.lowercased() == "zip" && !settings.skipPreview && !chooseLocation {
                 showPreview(zips[0])
                 return
             }
@@ -455,7 +461,7 @@ public final class AppModel: ObservableObject {
     /// 암호가 걸려 있으면 실패 카드에서 암호를 받아 다시 푼다.
     public func extractNow(_ urls: [URL]) {
         showZipTab()
-        for zip in urls where zip.pathExtension.lowercased() == "zip" {
+        for zip in urls where AppModel.isExtractable(zip) {
             enqueue(Job(kind: .extract, inputs: [zip], target: settings.extractDestination.directory(for: zip)))
         }
     }
@@ -518,6 +524,8 @@ public final class AppModel: ObservableObject {
             let total: UInt64
             switch kind {
             case .compress: total = FileStats.measure(inputs, excludeMacFiles: options.excludeMacFiles).bytes
+            case .extract where ArchiveReader.canExtract(inputs[0]):
+                total = (try? inputs[0].resourceValues(forKeys: [.fileSizeKey]).fileSize).map { UInt64($0) } ?? 0
             case .extract: total = ((try? ZipReader.entries(of: inputs[0])) ?? []).reduce(0) { $0 + $1.size }
             }
             await MainActor.run {
@@ -543,7 +551,10 @@ public final class AppModel: ObservableObject {
                     }
                     await self?.finished(job, detail: "압축 · \(Fmt.bytes(size))")
                 case .extract:
-                    let r = try ZipReader.extract(inputs[0], to: target, options: options, progress: progress, cancel: token)
+                    let r = ArchiveReader.canExtract(inputs[0])
+                        ? try ArchiveReader.extract(inputs[0], to: target, excludeMacFiles: options.excludeMacFiles,
+                                                    progress: progress, cancel: token)
+                        : try ZipReader.extract(inputs[0], to: target, options: options, progress: progress, cancel: token)
                     let took = Date().timeIntervalSince(began)
                     let names = AppModel.encodingNote(r.encoding)
                     await MainActor.run {
@@ -703,7 +714,7 @@ public final class AppModel: ObservableObject {
             return Job.Failure(title: title, reason: "데이터가 손상됐어요. \(Fmt.quoted(fileName(entry), particle: false))의 압축 데이터가 깨져 있어요.",
                                hint: redownload, cleanupNote: cleanup, location: entry)
         case .corrupt(let why):
-            return Job.Failure(title: title, reason: "ZIP 파일이 손상됐거나 지원하지 않는 형식이에요. (\(why))",
+            return Job.Failure(title: title, reason: "압축 파일이 손상됐거나 지원하지 않는 형식이에요. (\(why))",
                                hint: redownload, cleanupNote: cleanup)
         case .passwordRequired:
             return Job.Failure(title: "\(Fmt.quoted(name, particle: false))에 암호가 걸려 있어요",
@@ -715,6 +726,11 @@ public final class AppModel: ObservableObject {
                                reason: "입력한 암호로 \(Fmt.quoted(name)) 풀 수 없어요.",
                                hint: "대소문자, 한/영 입력 상태, 앞뒤 공백을 확인하고 다시 입력해 보세요.",
                                cleanupNote: cleanup, needsPassword: true)
+        case .archiveEncrypted(let entry):
+            return Job.Failure(title: "\(Fmt.quoted(name, particle: false))에 암호가 걸려 있어요",
+                               reason: "7z · RAR 파일의 암호는 아직 풀지 못해요.",
+                               hint: "Keka나 7-Zip 같은 다른 압축 프로그램으로 풀어 보세요.", cleanupNote: cleanup,
+                               retryable: false, location: entry)
         case .encrypted(let entry):
             return Job.Failure(title: title, reason: "Finderie가 아직 모르는 암호 방식(PKWARE 강력 암호화 등)이에요.",
                                hint: "7-Zip이나 반디집으로 풀어 보세요.", cleanupNote: cleanup, retryable: false, location: entry)
@@ -882,10 +898,11 @@ enum FileStats {
     }
 
     static func describe(_ urls: [URL], excludeMacFiles: Bool) -> DragInfo {
-        let zips = urls.filter { $0.pathExtension.lowercased() == "zip" }
+        let zips = urls.filter(AppModel.isExtractable)
         if !urls.isEmpty && zips.count == urls.count {
             let bytes = zips.reduce(UInt64(0)) { $0 + UInt64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
-            return DragInfo(isExtract: true, summary: "ZIP \(zips.count)개 · \(Fmt.bytes(bytes))")
+            let allZip = zips.allSatisfy { $0.pathExtension.lowercased() == "zip" }
+            return DragInfo(isExtract: true, summary: "\(allZip ? "ZIP" : "압축 파일") \(zips.count)개 · \(Fmt.bytes(bytes))")
         }
         let c = measure(urls, excludeMacFiles: excludeMacFiles)
         var parts: [String] = []

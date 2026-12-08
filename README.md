@@ -1,7 +1,7 @@
 # Finderie
 
-Windows로 파일을 보내기 전에 쓰는 Mac 도구. 받는 사람 컴퓨터에서 한글 이름이나 내용이 깨지지 않게 미리 고친다.
-압축(ZIP)은 그 옆의 부가 기능이다.
+Mac에서 파일을 다루는 도구 모음: Windows와 공유 준비, 용량 줄이기, 사진 포맷 변경, 오디오 편집, 압축 및 풀기.
+처음에는 Windows로 보낼 파일을 고치는 도구로 시작했다.
 
 ## Windows와 공유 준비 (압축 없이)
 
@@ -64,6 +64,10 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 - **암호 ZIP 풀기**: ZipCrypto(Windows 탐색기·알집·`zip -e`)와 WinZip AES 128/192/256(7-Zip·반디집)를 푼다.
   한글 암호는 UTF-8과 CP949 둘 다 맞춰 본다. 미리보기에서, 또는 실패 카드의 암호 칸에서 입력한다 (`Sources/ZipCore/ZipEncryption.swift`).
   PKWARE 강력 암호화는 지원하지 않는다
+- **ZIP 말고도 풀기**: 7z, RAR(4 · 5), tar, tar.gz(tgz), tar.bz2, tar.xz, tar.zst, 그리고 파일 하나만 압축한 gz · bz2 · xz · zst.
+  macOS에 들어 있는 libarchive를 쓴다(`Sources/ZipCore/ArchiveReader.swift`, 헤더는 `Sources/CLibarchive`).
+  숨긴 임시 폴더에 풀었다가 ZIP과 같은 규칙(맨 위 항목이 하나면 그대로, 여럿이면 폴더)으로 옮긴다. 미리보기는 ZIP만 있다.
+  암호 걸린 7z · RAR, 나눠진 압축(part1.rar, .7z.001), ALZ · EGG는 아직 풀지 못한다
 - **실패 이유 안내**: 암호, 손상(CRC), 공간 부족(풀기 전에 미리 확인), 권한, 파일 사라짐, FAT32 4GB 한도, 읽기 전용 디스크,
   긴 경로, 외장·네트워크 드라이브 오류를 나눠서 막힌 파일 경로와 해결 방법을 보여 준다
 - **끝나면 알림**: 창을 보고 있지 않을 때 압축·풀기가 끝나거나 실패하면 macOS 알림으로 알린다. 누르면 창이 앞으로 나온다

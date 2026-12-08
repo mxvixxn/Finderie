@@ -156,6 +156,8 @@ public enum ZipError: LocalizedError {
     case io(path: String, code: Int32, writing: Bool)
     /// 풀 자리에 공간이 모자람 (바이트)
     case notEnoughSpace(needed: UInt64, available: UInt64, volume: String)
+    /// 7z · RAR 같은 압축 파일에 암호가 걸려 있음 (아직 풀 수 없음)
+    case archiveEncrypted(String)
 
     /// 마지막 errno를 담은 입출력 오류
     static func posix(_ path: String, writing: Bool) -> ZipError {
@@ -171,9 +173,10 @@ public enum ZipError: LocalizedError {
             return "저장 공간이 부족해요 (필요 \(needed)바이트, 남은 공간 \(available)바이트)"
         case .tooLarge(let name): return "크기 정보를 기록할 수 없는 항목이 있어요: \(name)"
         case .cannotRead(let name): return "파일을 읽을 수 없어요: \(name)"
-        case .corrupt(let why): return "ZIP 파일이 손상됐거나 지원하지 않는 형식이에요. (\(why))"
+        case .corrupt(let why): return "압축 파일이 손상됐거나 지원하지 않는 형식이에요. (\(why))"
         case .unsupportedMethod(let name, let m): return "지원하지 않는 압축 방식(\(m))이에요: \(name)"
         case .encrypted(let name): return "암호가 걸린 파일은 아직 풀 수 없어요: \(name)"
+        case .archiveEncrypted(let name): return "암호가 걸린 7z · RAR 파일은 아직 풀 수 없어요: \(name)"
         case .unsafePath(let name): return "위험한 경로가 들어 있어서 건너뛸 수 없어요: \(name)"
         case .checksumMismatch(let name): return "데이터가 손상됐어요 (CRC 불일치): \(name)"
         case .nothingToCompress: return "압축할 파일이 없어요."

@@ -71,16 +71,32 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>NSMessage</key><string>extractFiles</string>
       <key>NSPortName</key><string>Finderie</string>
       <key>NSRequiredContext</key><dict/>
-      <key>NSSendFileTypes</key><array><string>public.zip-archive</string></array>
+      <key>NSSendFileTypes</key><array><string>public.zip-archive</string><string>org.7-zip.7-zip-archive</string><string>com.rarlab.rar-archive</string>
+        <string>public.tar-archive</string><string>org.gnu.gnu-zip-tar-archive</string><string>org.gnu.gnu-zip-archive</string>
+        <string>public.bzip2-archive</string><string>public.tar-bzip2-archive</string><string>org.tukaani.xz-archive</string>
+        <string>org.tukaani.tar-xz-archive</string></array>
+    </dict>
+  </array>
+  <!-- macOS가 RAR를 모르는 형식으로 다루는 경우가 있어서 직접 알려 준다 -->
+  <key>UTImportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>com.rarlab.rar-archive</string>
+      <key>UTTypeDescription</key><string>RAR 압축 파일</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>rar</string></array></dict>
     </dict>
   </array>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>
-      <key>CFBundleTypeName</key><string>ZIP 압축 파일</string>
+      <key>CFBundleTypeName</key><string>압축 파일</string>
       <key>CFBundleTypeRole</key><string>Viewer</string>
       <key>LSHandlerRank</key><string>Alternate</string>
-      <key>LSItemContentTypes</key><array><string>public.zip-archive</string></array>
+      <key>LSItemContentTypes</key><array><string>public.zip-archive</string><string>org.7-zip.7-zip-archive</string><string>com.rarlab.rar-archive</string>
+        <string>public.tar-archive</string><string>org.gnu.gnu-zip-tar-archive</string><string>org.gnu.gnu-zip-archive</string>
+        <string>public.bzip2-archive</string><string>public.tar-bzip2-archive</string><string>org.tukaani.xz-archive</string>
+        <string>org.tukaani.tar-xz-archive</string></array>
     </dict>
     <dict>
       <key>CFBundleTypeName</key><string>파일 및 폴더</string>
