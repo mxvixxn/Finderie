@@ -6,3 +6,5 @@ Finderie.app/
 windows-test/zips/
 windows-test/expected/
 windows-test/results/unzipped_*/
+# 7-Zip 실행 파일은 Vendor/7zip/fetch.sh가 받는다
+Vendor/7zip/7zz

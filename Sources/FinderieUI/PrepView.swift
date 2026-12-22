@@ -244,9 +244,9 @@ struct PrepFlow: View {
             .padding(16)
             .card()
         case .done(let report, let outcome, let zip):
-            FitScrollView { PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip) }
+            PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip)
         case .failed(let message, let retry):
-            FitScrollView { ToolFailureCard(title: "준비하지 못했어요", message: message) {
+            Group { ToolFailureCard(title: "준비하지 못했어요", message: message) {
                 Button("처음으로") { model.prep = nil }
                 if let retry {
                     Button("보고서로 돌아가기") { prep.phase = .ready(retry) }
@@ -294,12 +294,13 @@ struct PrepReportView: View {
 
     private var fixes: [SendPrep.Fix] { SendPrep.Fix.allCases.filter { report.fixable.contains($0) } }
     private var chosen: Set<SendPrep.Fix> { prep.enabled.intersection(report.fixable) }
+    @State private var showsWindows = false
 
     var body: some View {
         PrepHeader(prep: prep, model: model, subtitle: summary)
 
         // 창 높이가 허락하는 만큼 보여 주고, 넘치면 스크롤
-        FitScrollView {
+        Group {
             VStack(spacing: 10) {
                 if fixes.isEmpty {
                     allGood
@@ -317,6 +318,16 @@ struct PrepReportView: View {
                 }
                 if !report.warnings.isEmpty {
                     WarningCard(issues: report.warnings)
+                }
+                Button {
+                    showsWindows = true
+                } label: {
+                    Label("Windows에서 어떻게 보일지 보기", systemImage: "macwindow")
+                }
+                .buttonStyle(.link)
+                .help("고친 뒤의 이름과 폴더를 Windows 탐색기 모양으로 보여 줘요")
+                .sheet(isPresented: $showsWindows) {
+                    WindowsPreviewSheet(report: report, fixes: chosen)
                 }
             }
             .padding(.bottom, 2)

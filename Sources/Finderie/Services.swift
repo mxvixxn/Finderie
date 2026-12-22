@@ -33,8 +33,8 @@ final class ServiceProvider: NSObject {
     }
 
     @objc func extractFiles(_ pboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>) {
-        let urls = Self.fileURLs(in: pboard).filter { $0.pathExtension.lowercased() == "zip" }
-        guard !urls.isEmpty else { error.pointee = "풀 ZIP 파일을 찾지 못했어요."; return }
+        let urls = Self.fileURLs(in: pboard).filter(AppModel.isExtractable)
+        guard !urls.isEmpty else { error.pointee = "풀 압축 파일을 찾지 못했어요."; return }
         bringToFront()
         model.extractNow(urls)
     }

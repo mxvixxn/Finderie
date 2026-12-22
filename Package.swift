@@ -16,7 +16,9 @@ let package = Package(
             exclude: ["LICENSE", "VERSION.txt"],
             cSettings: [.unsafeFlags(["-O3", "-w"]), .define("NDEBUG")]
         ),
-        .target(name: "ZipCore", dependencies: ["CLibdeflate"]),
+        // macOS에 들어 있는 libarchive (7z · RAR · tar.gz 등 풀기)
+        .systemLibrary(name: "CLibarchive"),
+        .target(name: "ZipCore", dependencies: ["CLibdeflate", "CLibarchive"]),
         // WebP 인코더 (https://github.com/webmproject/libwebp, BSD). macOS는 WebP를 읽기만 한다.
         .target(
             name: "CWebP",

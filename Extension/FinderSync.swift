@@ -31,7 +31,7 @@ final class FinderSync: FIFinderSync {
             actions.addItem(withTitle: "오디오 편집", action: #selector(audio(_:)), keyEquivalent: "")
         }
         actions.addItem(withTitle: "압축", action: #selector(compress(_:)), keyEquivalent: "")
-        if selected.allSatisfy({ $0.pathExtension.lowercased() == "zip" }) {
+        if selected.allSatisfy({ Self.archiveExtensions.contains($0.pathExtension.lowercased()) }) {
             actions.addItem(withTitle: "풀기", action: #selector(extract(_:)), keyEquivalent: "")
         }
 
@@ -42,6 +42,11 @@ final class FinderSync: FIFinderSync {
         menu.addItem(root)
         return menu
     }
+
+    /// 앱이 풀 수 있는 압축 파일 (앱의 AppModel.isExtractable과 같게 둔다)
+    private static let archiveExtensions: Set<String> = [
+        "zip", "7z", "rar", "tar", "tgz", "tbz", "tbz2", "txz", "tzst", "gz", "bz2", "xz", "zst", "lz4",
+    ]
 
     /// 메뉴 항목 옆의 Finderie 아이콘 (다른 앱 메뉴처럼 앱 로고를 보여 준다)
     private static let appIcon: NSImage? = {

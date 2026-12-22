@@ -16,25 +16,43 @@ public struct MainView: View {
         self.settings = model.settings
     }
 
+    /// 스크롤 칸이 보이는 높이(툴바 아래). 처음 놓는 칸이 빈 높이를 채우게 도구 화면의 최소 높이로 쓴다.
+    @State private var visibleHeight: CGFloat = 0
+    /// 툴바 높이. 스크롤 칸은 툴바 밑까지 넓히고, 내용은 처음에 이만큼 내려서 시작한다.
+    @State private var toolbarInset: CGFloat = 0
+
     public var body: some View {
+        // 도구 화면 전체가 스크롤 하나다. 위로는 툴바 유리, 아래로는 상태 알약 밑으로 지나간다.
         // 사이드바는 도구 화면 왼쪽에 비워 둔 자리에 겹쳐 놓는다.
-        ToolDetail(model: model)
-            .padding(.leading, Self.sidebarWidth)
-            .overlay(alignment: .leading) {
-                SidebarView(model: model)
-                    .frame(width: Self.sidebarWidth)
-            }
-            .navigationTitle(settings.tab.title)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    SettingsLink {
-                        Image(systemName: "gearshape")
-                    }
-                    .help("설정")
-                    .accessibilityLabel("설정")
+        ScrollView {
+            ToolDetail(model: model)
+                .frame(minHeight: visibleHeight, alignment: .top)
+        }
+        .contentMargins(.top, toolbarInset, for: .scrollContent)
+        .contentMargins(.top, toolbarInset, for: .scrollIndicators)
+        .ignoresSafeArea(.container, edges: .top)
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
+            toolbarInset = insets.top
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+        .scrollEdges()
+        .statusBar { StatusPill(model: model) }
+        .padding(.leading, Self.sidebarWidth)
+        .overlay(alignment: .leading) {
+            SidebarView(model: model)
+                .frame(width: Self.sidebarWidth)
+        }
+        .navigationTitle(settings.tab.title)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                SettingsLink {
+                    Image(systemName: "gearshape")
                 }
+                .help("설정")
+                .accessibilityLabel("설정")
             }
-            .frame(minWidth: WindowSizing.minWidth, minHeight: WindowSizing.minHeight)
+        }
+        .frame(minWidth: WindowSizing.minWidth, minHeight: WindowSizing.minHeight)
     }
 }
 
@@ -64,29 +82,24 @@ public struct ToolDetail: View {
             } else if let preview = model.preview {
                 PreviewView(preview: preview, model: model)
                 if !model.jobs.isEmpty {
-                    FitScrollView { JobSections(model: model) } // Finder에서 온 작업도 가려지지 않게
+                    JobSections(model: model) // Finder에서 온 작업도 가려지지 않게
                 }
             } else if let draft = model.compressDraft {
                 CompressConfirmView(draft: draft, model: model)
                 if !model.jobs.isEmpty {
-                    FitScrollView { JobSections(model: model) }
+                    JobSections(model: model)
                 }
             } else if model.jobs.isEmpty {
                 DropWell(model: model, size: .large)
             } else {
                 let active = model.jobs.filter(\.isActive)
                 let finished = model.jobs.filter { !$0.isActive }.reversed().map { $0 }
-                // 카드가 쌓여 창보다 길어지면 카드만 스크롤되고, 놓는 칸은 늘 보인다
                 if !active.isEmpty {
                     DropWell(model: model, size: .compact)
-                    FitScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            ActiveSection(model: model, jobs: active)
-                            if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
-                        }
-                    }
+                    ActiveSection(model: model, jobs: active)
+                    if !finished.isEmpty { FinishedSection(model: model, jobs: finished) }
                 } else {
-                    FitScrollView { FinishedSection(model: model, jobs: finished) }
+                    FinishedSection(model: model, jobs: finished)
                     DropWell(model: model, size: .medium)
                 }
             }
@@ -94,7 +107,7 @@ public struct ToolDetail: View {
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 20)
-        // 창 크기만큼 넓어지고, 내용은 위에 붙는다
+        // 창 폭만큼 넓어지고, 내용은 위에 붙는다 (높이는 MainView가 보이는 높이 이상으로 준다)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         // 넓은 창의 빈 아래쪽에 놓아도 받는다
         .contentShape(Rectangle())

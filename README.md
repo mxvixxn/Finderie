@@ -1,7 +1,7 @@
 # Finderie
 
-Windows로 파일을 보내기 전에 쓰는 Mac 도구. 받는 사람 컴퓨터에서 한글 이름이나 내용이 깨지지 않게 미리 고친다.
-압축(ZIP)은 그 옆의 부가 기능이다.
+Mac에서 파일을 다루는 도구 모음: Windows와 공유 준비, 용량 줄이기, 사진 포맷 변경, 오디오 편집, 압축 및 풀기.
+처음에는 Windows로 보낼 파일을 고치는 도구로 시작했다.
 
 ## Windows와 공유 준비 (압축 없이)
 
@@ -16,6 +16,10 @@ Windows로 파일을 보내기 전에 쓰는 Mac 도구. 받는 사람 컴퓨터
   Office 문서의 작성자·마지막 수정자·회사. 사진과 영상은 다시 압축하지 않고 정보만 빼서 화질이 그대로고,
   촬영 날짜와 방향은 남긴다 (`Sources/ZipCore/Privacy.swift`)
 - **경고만**: Pages·Numbers·Keynote 문서, 인터넷 바로가기, 앱·설치 파일, 가상본·링크, 260자 넘는 경로
+
+보고서의 **Windows에서 어떻게 보일지 보기**는 받는 사람의 탐색기 모양(이름 · 유형 · 크기)으로 고친 뒤의 폴더를 보여 준다.
+**고치지 않으면**으로 바꾸면 그대로 보냈을 때 낱자로 흩어지는 한글 이름, 그대로 보이는 Mac 숨김 파일, 쓸 수 없는 이름을 표시한다
+(`Sources/ZipCore/WindowsView.swift`).
 
 저장 방식은 매번 고른다. **복사본 만들기**는 원본 옆 `Windows와 공유할 파일` 폴더에, **원본 고치기**는 확인 후 이름을
 직접 바꾸고 지우는 파일은 휴지통으로 옮긴다. 끝나고 ZIP으로 묶을 수도 있다.
@@ -56,10 +60,22 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
   - Windows 호환 · UTF-8 (권장): 완성형(NFC) + UTF-8 표시
   - 구형 Windows 호환 · CP949: CP949 이름 + 원래 이름(Info-ZIP 유니코드 경로 필드)
   - Mac 기본 방식: Mac의 '압축하기'와 같음 (Windows에서 깨짐)
+- **Windows에서 못 쓰는 이름 고치기**: Windows 호환 방식 두 가지는 금지 글자, 끝의 점·공백, 예약된 이름(CON 등)을
+  'Windows와 공유 준비'와 같은 규칙으로 고쳐 담는다. 한 폴더 안에서 겹치는 이름(대소문자 무시)에는 ` (2)`를 붙인다.
+  원본 파일 이름은 그대로 둔다
 - **압축 풀기 인코딩 자동 감지**: UTF-8 / CP949(Windows) / 표시 없는 UTF-8(Mac)
 - **암호 ZIP 풀기**: ZipCrypto(Windows 탐색기·알집·`zip -e`)와 WinZip AES 128/192/256(7-Zip·반디집)를 푼다.
   한글 암호는 UTF-8과 CP949 둘 다 맞춰 본다. 미리보기에서, 또는 실패 카드의 암호 칸에서 입력한다 (`Sources/ZipCore/ZipEncryption.swift`).
   PKWARE 강력 암호화는 지원하지 않는다
+- **ZIP 말고도 풀기**: 7z, RAR(4 · 5), tar, tar.gz(tgz), tar.bz2, tar.xz, tar.zst, 그리고 파일 하나만 압축한 gz · bz2 · xz · zst.
+  macOS에 들어 있는 libarchive를 쓴다(`Sources/ZipCore/ArchiveReader.swift`, 헤더는 `Sources/CLibarchive`).
+  숨긴 임시 폴더에 풀었다가 ZIP과 같은 규칙(맨 위 항목이 하나면 그대로, 여럿이면 폴더)으로 옮긴다. 미리보기는 ZIP만 있다.
+- **7z · RAR 암호와 그 밖의 경우는 7-Zip으로**: 앱 안에 7-Zip 공식 Mac용 명령줄 판(`7zz`, 26.06)을 넣었다.
+  암호 걸린 7z(이름까지 숨긴 것 포함) · RAR은 ZIP처럼 실패 카드의 암호 칸에서 암호를 받아 7-Zip으로 푼다.
+  libarchive가 모르는 압축 방식이나 나눠진 압축도 7-Zip으로 한 번 더 시도한다(`Sources/ZipCore/SevenZip.swift`).
+  암호는 명령줄이 아니라 표준 입력으로 넘기고, 한글 암호가 맞도록 UTF-8 로케일로 실행한다.
+  `build.sh`가 `Vendor/7zip/fetch.sh`로 받아(SHA-256 확인) `Contents/MacOS/7zz`에 넣는다. 받은 파일은 git에 넣지 않는다.
+  ALZ · EGG는 아직 풀지 못한다
 - **실패 이유 안내**: 암호, 손상(CRC), 공간 부족(풀기 전에 미리 확인), 권한, 파일 사라짐, FAT32 4GB 한도, 읽기 전용 디스크,
   긴 경로, 외장·네트워크 드라이브 오류를 나눠서 막힌 파일 경로와 해결 방법을 보여 준다
 - **끝나면 알림**: 창을 보고 있지 않을 때 압축·풀기가 끝나거나 실패하면 macOS 알림으로 알린다. 누르면 창이 앞으로 나온다
@@ -83,7 +99,7 @@ macOS의 Foundation 파일 API는 새 이름을 자모로 풀어(NFD) 저장하�
 
 ## Finder에서 바로 쓰기
 
-파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows와 공유 준비** / **용량 줄이기** / **사진 포맷 변경** / **오디오 편집**(mp3·wav 하나를 골랐을 때) / **압축** / **풀기**(ZIP을 골랐을 때).
+파일이나 폴더를 우클릭 → **Finderie ▸** → **Windows와 공유 준비** / **용량 줄이기** / **사진 포맷 변경** / **오디오 편집**(mp3·wav 하나를 골랐을 때) / **압축** / **풀기**(ZIP · 7z · RAR · tar.gz 같은 압축 파일을 골랐을 때).
 압축은 지금 설정(한글 이름 방식, 속도)대로 바로 하고, 풀기는 미리보기 없이 기본 풀 위치에 푼다.
 창은 사이드바의 압축 및 풀기 화면으로 바뀌어 진행 카드와 완료·실패 카드를 보여 준다. 고른 파일이 사라졌거나 확장 요청을 확인할 수 없으면 경고를 띄운다.
 
@@ -123,3 +139,10 @@ zsh windows-test/make_shrink_fixture.sh <폴더>     # 사진·영상·PDF·문�
 
 libdeflate — Copyright 2016 Eric Biggers, Copyright 2024 Google LLC — MIT License (`Sources/CLibdeflate/LICENSE`)
 libwebp — Copyright 2010 Google Inc. — BSD 3-Clause License (`Sources/CWebP/LICENSE`, 특허 허여 `Sources/CWebP/PATENTS`)
+
+## 함께 쓰는 오픈 소스
+
+- **7-Zip** (`7zz`, Igor Pavlov): GNU LGPL 2.1+, 일부 BSD 2/3-clause, RAR 해제 코드는 unRAR 라이선스 제한(RAR 압축기를 만드는 데 쓸 수 없음).
+  앱의 `Contents/Resources/7-Zip-License.txt`와 `Vendor/7zip/License.txt`에 원문이 있다. 소스: https://www.7-zip.org
+- **libdeflate** (MIT), **libwebp** (BSD): `Sources/CLibdeflate`, `Sources/CWebP`
+- **libarchive** (BSD): macOS에 들어 있는 것을 쓴다
