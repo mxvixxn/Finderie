@@ -4,6 +4,7 @@ import Foundation
 public enum ZipWriter {
     private struct Source {
         let url: URL
+        let root: Int // 몇 번째로 고른 항목에서 왔는지 (다른 곳에 있는 같은 이름의 폴더를 구분한다)
         var name: String // 압축 파일 안의 경로. 폴더는 "/"로 끝남
         let isDirectory: Bool
         let size: UInt64
@@ -346,7 +347,7 @@ public enum ZipWriter {
         let fm = FileManager.default
         var result: [Source] = []
 
-        func add(_ url: URL, name: String) throws {
+        func add(_ url: URL, root: Int, name: String) throws {
             var st = stat()
             guard lstat(url.path, &st) == 0 else { throw ZipError.posix(url.path, writing: false) }
             let type = st.st_mode & S_IFMT
@@ -356,6 +357,7 @@ public enum ZipWriter {
             let mtime = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
             result.append(Source(
                 url: url,
+                root: root,
                 name: isDir ? name + "/" : name,
                 isDirectory: isDir,
                 size: isDir ? 0 : size,
@@ -364,10 +366,10 @@ public enum ZipWriter {
             ))
         }
 
-        for item in items {
+        for (root, item) in items.enumerated() {
             let top = item.lastPathComponent
             if options.excludeMacFiles && MacJunk.isJunk(component: top) { continue }
-            try add(item, name: top)
+            try add(item, root: root, name: top)
 
             let isDir = (try? item.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             guard isDir, let walker = fm.enumerator(atPath: item.path) else { continue }
@@ -377,7 +379,7 @@ public enum ZipWriter {
                     walker.skipDescendants()
                     continue
                 }
-                try add(item.appendingPathComponent(rel), name: top + "/" + rel)
+                try add(item.appendingPathComponent(rel), root: root, name: top + "/" + rel)
             }
         }
         return result
@@ -389,22 +391,24 @@ public enum ZipWriter {
     /// Windows는 대소문자를 가리지 않아서 한 폴더 안에서 이름이 겹치면 " (2)"를 붙인다. 바뀌지 않는 이름이 먼저 자리를 잡는다.
     private static func windowsNames(_ sources: [Source]) -> [String] {
         struct Entry { let index: Int; let leaf: String; let fixed: String }
-        var groups: [String: [Entry]] = [:] // 원래 부모 폴더 경로 → 그 안의 항목 ("" = 맨 위)
-        var order: [String] = []
+        struct Folder: Hashable { let root: Int; let path: String }
+        let top = Folder(root: -1, path: "") // 맨 위는 고른 항목이 모두 함께 쓴다
+        var groups: [Folder: [Entry]] = [:] // 원래 부모 폴더 → 그 안의 항목
+        var order: [Folder] = []
         for (i, src) in sources.enumerated() {
             let path = src.isDirectory ? String(src.name.dropLast()) : src.name
             let slash = path.lastIndex(of: "/")
-            let parent = slash.map { String(path[..<$0]) } ?? ""
+            let parent = slash.map { Folder(root: src.root, path: String(path[..<$0])) } ?? top
             let leaf = slash.map { String(path[path.index(after: $0)...]) } ?? path
             if groups[parent] == nil { order.append(parent) }
             groups[parent, default: []].append(Entry(index: i, leaf: leaf, fixed: SendPrep.fixName(leaf, convertHEIC: false).name))
         }
 
         // 폴더는 안의 항목보다 먼저 나오므로, 부모 폴더의 고친 경로는 늘 먼저 정해져 있다
-        var renamedDirs: [String: String] = ["": ""]
+        var renamedDirs: [Folder: String] = [top: ""]
         var names = [String](repeating: "", count: sources.count)
         for parent in order {
-            let base = renamedDirs[parent] ?? parent
+            let base = renamedDirs[parent] ?? parent.path
             let entries = groups[parent] ?? []
             var taken = Set<String>()
             for e in entries.filter({ $0.fixed == $0.leaf }) + entries.filter({ $0.fixed != $0.leaf }) {
@@ -420,7 +424,10 @@ public enum ZipWriter {
                 }
                 taken.insert(candidate.lowercased())
                 let full = base.isEmpty ? candidate : base + "/" + candidate
-                if isDir { renamedDirs[parent.isEmpty ? e.leaf : parent + "/" + e.leaf] = full }
+                if isDir {
+                    let path = parent == top ? e.leaf : parent.path + "/" + e.leaf
+                    renamedDirs[Folder(root: sources[e.index].root, path: path)] = full
+                }
                 names[e.index] = isDir ? full + "/" : full
             }
         }
