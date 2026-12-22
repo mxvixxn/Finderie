@@ -2,13 +2,15 @@ import SwiftUI
 
 /// 창 왼쪽에 떠 있는 유리 사이드바. 도구를 묶음별로 모아 둔다.
 /// 도구가 일하는 중에도 다른 도구로 옮길 수 있고, 일하는 도구 줄 끝에는 작은 진행 표시가 붙는다.
-/// (macOS 26부터 투명한 Liquid Glass, 그 이전은 반투명 재질. `glassPane` 참고)
+/// 바탕은 오른쪽 놓는 칸과 같은 유리다 (macOS 26부터 Liquid Glass, 그 이전은 반투명 재질. `glassSurface` 참고)
 public struct SidebarView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var settings: AppSettings
 
     /// 사이드바가 창 가장자리에서 떨어진 거리
     static let inset: CGFloat = 10
+    /// 툴바에서 떨어진 거리
+    static let topInset: CGFloat = 8
 
     public init(model: AppModel) {
         self.model = model
@@ -40,9 +42,9 @@ public struct SidebarView: View {
             .padding(6)
         }
         .scrollIndicators(.never)
-        .glassPane(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .padding([.leading, .bottom], Self.inset)
-        .padding(.top, 2)
+        .padding(.top, Self.topInset)
     }
 }
 
