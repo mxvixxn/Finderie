@@ -20,9 +20,12 @@ public struct MainView: View {
     @State private var visibleHeight: CGFloat = 0
     /// 툴바 높이. 스크롤 칸은 툴바 밑까지 넓히고, 내용은 처음에 이만큼 내려서 시작한다.
     @State private var toolbarInset: CGFloat = 0
+    /// 아래에 고정된 주 버튼 줄과 알약이 덮는 높이 (주 버튼이 없으면 0)
+    @State private var barCover: CGFloat = 0
 
     public var body: some View {
         // 도구 화면 전체가 스크롤 하나다. 위로는 툴바 자리에서 서서히 사라지고, 아래로는 상태 알약 밑으로 지나간다.
+        // 주 버튼이 있는 화면에서는 버튼 줄과 알약을 아래에 고정하고, 내용은 그 앞에서 사라진다.
         // 사이드바는 도구 화면 왼쪽에 비워 둔 자리에 겹쳐 놓는다.
         ScrollView {
             ToolDetail(model: model)
@@ -30,14 +33,14 @@ public struct MainView: View {
         }
         .contentMargins(.top, toolbarInset, for: .scrollContent)
         .contentMargins(.top, toolbarInset, for: .scrollIndicators)
-        .fadeUnderToolbar(height: toolbarInset)
+        .fadeUnderBars(toolbar: toolbarInset, bottomBar: barCover)
         .ignoresSafeArea(.container, edges: .top)
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets in
             toolbarInset = insets.top
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         .scrollEdges()
-        .statusBar { StatusPill(model: model) }
+        .statusBar { BottomBar(model: model, covered: $barCover) }
         .padding(.leading, Self.sidebarWidth)
         .overlay(alignment: .leading) {
             SidebarView(model: model)
@@ -66,6 +69,8 @@ public struct ToolDetail: View {
 
     /// 도구 화면은 사이드바보다 위아래로 이만큼씩 짧다 (사이드바와 위아래 가운데가 맞는다)
     static let sidebarMargin: CGFloat = 10
+    /// 도구 화면의 좌우 여백 (아래에 고정된 버튼 줄도 여기에 맞춘다)
+    static let sideMargin: CGFloat = 20
 
     public init(model: AppModel) {
         self.model = model
@@ -109,7 +114,7 @@ public struct ToolDetail: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Self.sideMargin)
         .padding(.top, SidebarView.topInset + Self.sidebarMargin)
         .padding(.bottom, SidebarView.inset + Self.sidebarMargin)
         // 창 폭만큼 넓어지고, 내용은 위에 붙는다 (높이는 MainView가 보이는 높이 이상으로 준다)

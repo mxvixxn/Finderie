@@ -238,7 +238,7 @@ struct PrepFlow: View {
                     Text(prep.currentName.isEmpty ? " " : prep.currentName)
                         .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("멈추기") { prep.stop() }.controlSize(.small)
+                    Button("멈추기") { prep.stop() }.glassButton().controlSize(.small)
                 }
             }
             .padding(16)
@@ -333,8 +333,32 @@ struct PrepReportView: View {
             .padding(.bottom, 2)
         }
 
-        VStack(alignment: .leading, spacing: 12) {
-            if fixes.isEmpty {
+    }
+
+    private var summary: String {
+        var parts = ["파일 \(report.fileCount)개"]
+        let fixCount = Set(report.issues.filter { $0.kind.fix != nil }.map(\.path)).count
+        parts.append(fixCount == 0 ? "고칠 것 없음" : "고칠 것 \(fixCount)개")
+        if !report.warnings.isEmpty { parts.append("확인할 것 \(report.warnings.count)개") }
+        return parts.joined(separator: " · ")
+    }
+
+    private var allGood: some View {
+        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: "고칠 게 없어요") {
+            Text(report.warnings.isEmpty ? "이대로 Windows로 보내도 괜찮아요" : "아래 항목만 확인해 주세요")
+        }
+    }
+}
+
+/// 아래에 고정된 주 버튼: 원본 고치기 · 복사본 만들기 (고칠 게 없으면 바로 ZIP으로 묶기)
+struct PrepActions: View {
+    @ObservedObject var prep: PrepModel
+    let model: AppModel
+
+    var body: some View {
+        if case .ready(let report) = prep.phase {
+            let chosen = prep.enabled.intersection(report.fixable)
+            if report.fixable.isEmpty {
                 Button {
                     model.compressNow(prep.urls)
                     model.settings.tab = .zip
@@ -342,8 +366,9 @@ struct PrepReportView: View {
                 } label: {
                     Label("바로 ZIP으로 묶기", systemImage: "doc.zipper").frame(maxWidth: .infinity)
                 }
-                .glassButton(prominent: true).tint(Theme.accent).controlSize(.large)
+                .glassButton(prominent: true)
             } else {
+                if chosen.isEmpty { ActionHint("고칠 항목을 하나 이상 켜 주세요") }
                 HStack(spacing: 8) {
                     Button {
                         prep.run(report, mode: .inPlace)
@@ -359,31 +384,10 @@ struct PrepReportView: View {
                         Text("복사본 만들기").frame(maxWidth: .infinity)
                     }
                     .glassButton(prominent: true)
-                    .tint(Theme.accent)
                     .help("‘Windows와 공유할 파일’ 폴더에 고친 복사본을 만들어요. 원본은 그대로예요")
                 }
-                .controlSize(.large)
                 .disabled(chosen.isEmpty)
-                if chosen.isEmpty {
-                    Text("고칠 항목을 하나 이상 켜 주세요")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                }
             }
-        }
-    }
-
-    private var summary: String {
-        var parts = ["파일 \(report.fileCount)개"]
-        let fixCount = Set(report.issues.filter { $0.kind.fix != nil }.map(\.path)).count
-        parts.append(fixCount == 0 ? "고칠 것 없음" : "고칠 것 \(fixCount)개")
-        if !report.warnings.isEmpty { parts.append("확인할 것 \(report.warnings.count)개") }
-        return parts.joined(separator: " · ")
-    }
-
-    private var allGood: some View {
-        ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: "고칠 게 없어요") {
-            Text(report.warnings.isEmpty ? "이대로 Windows로 보내도 괜찮아요" : "아래 항목만 확인해 주세요")
         }
     }
 }

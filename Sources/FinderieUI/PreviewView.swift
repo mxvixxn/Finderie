@@ -186,7 +186,6 @@ struct PreviewView: View {
                 if preview.encrypted { passwordField }
                 fileList
             }
-            footer
         }
     }
 
@@ -284,7 +283,14 @@ struct PreviewView: View {
         .card()
     }
 
-    private var footer: some View {
+}
+
+/// 아래에 고정된 줄: 풀 위치, 취소 · 풀기
+struct PreviewActions: View {
+    @ObservedObject var preview: PreviewModel
+    let model: AppModel
+
+    var body: some View {
         HStack(spacing: 8) {
             Text("풀 위치").font(.callout).foregroundStyle(.secondary)
             Menu {
@@ -298,17 +304,15 @@ struct PreviewView: View {
             } label: {
                 Text(preview.destinationTitle).font(.callout)
             }
+            .controlSize(.regular)
             .fixedSize()
             Spacer()
             Button("취소") { model.preview = nil }
                 .keyboardShortcut(.cancelAction)
                 .glassButton()
-                .controlSize(.large)
-            Button("풀기") { model.extractFromPreview(preview) }
+            Button { model.extractFromPreview(preview) } label: { ProminentLabel("풀기") }
                 .keyboardShortcut(.defaultAction)
                 .glassButton(prominent: true)
-                .tint(Theme.accent)
-                .controlSize(.large)
                 .disabled(preview.loading || preview.errorText != nil || (preview.encrypted && preview.password.isEmpty))
         }
     }

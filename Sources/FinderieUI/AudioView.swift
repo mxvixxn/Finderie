@@ -47,7 +47,7 @@ struct AudioFlow: View {
                 HStack {
                     Text("\(audio.output.title)로 저장해요").font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button("멈추기") { audio.stop() }.controlSize(.small)
+                    Button("멈추기") { audio.stop() }.glassButton().controlSize(.small)
                 }
             }
             .padding(16)
@@ -74,7 +74,7 @@ struct AudioEditor: View {
     var body: some View {
         let sel = audio.selection
         ToolHeader(title: audio.title,
-                   subtitle: "\(clip.format.title) · \(Fmt.seconds(clip.duration)) · \(Fmt.bytes(clip.fileSize))",
+                   subtitle: "\(clip.format.title) · \(Fmt.clipLength(clip.duration)) · \(Fmt.bytes(clip.fileSize))",
                    isFolder: false) {
             IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.audio = nil }
         }
@@ -124,17 +124,25 @@ struct AudioEditor: View {
             }
         }
 
-        Button {
-            audio.save()
-        } label: {
-            Text("저장").frame(maxWidth: .infinity)
+    }
+}
+
+/// 아래에 고정된 주 버튼: 저장
+struct AudioActions: View {
+    @ObservedObject var audio: AudioModel
+
+    var body: some View {
+        if case .ready = audio.phase, audio.clip != nil {
+            Button {
+                audio.save()
+            } label: {
+                Text("저장").frame(maxWidth: .infinity)
+            }
+            .keyboardShortcut(.defaultAction)
+            .glassButton(prominent: true)
+            .disabled(!audio.canSave)
+            .help("원본은 그대로 두고 옆에 새 파일로 만들어요")
         }
-        .keyboardShortcut(.defaultAction)
-        .glassButton(prominent: true)
-        .tint(Theme.accent)
-        .controlSize(.large)
-        .disabled(!audio.canSave)
-        .help("원본은 그대로 두고 옆에 새 파일로 만들어요")
     }
 }
 

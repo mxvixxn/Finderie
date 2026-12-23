@@ -98,6 +98,7 @@ func snapWindow(_ model: AppModel) -> some View {
             .frame(height: 52)
             Divider()
             ToolDetail(model: model).padding(.top, 12)
+            BottomBar(model: model)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

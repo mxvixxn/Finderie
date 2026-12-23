@@ -78,8 +78,9 @@ struct WindowsPreviewSheet: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("닫기") { dismiss() }
+                Button { dismiss() } label: { ProminentLabel("닫기") }
                     .keyboardShortcut(.defaultAction)
+                    .glassButton(prominent: true)
             }
             .padding(16)
         }
