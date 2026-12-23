@@ -12,7 +12,7 @@ public final class PrepModel: ObservableObject {
         case ready(SendPrep.Report)
         case working(SendPrep.Report)
         case done(SendPrep.Report, SendPrep.Outcome, zip: URL?)
-        case failed(String, retry: SendPrep.Report?)
+        case failed(ToolFailure, retry: SendPrep.Report?)
     }
 
     let urls: [URL]
@@ -69,7 +69,7 @@ public final class PrepModel: ObservableObject {
                     self.enabled = report.fixable
                     self.phase = .ready(report)
                 case .failure(let error):
-                    self.phase = .failed(error.localizedDescription, retry: nil)
+                    self.phase = .failed(ToolFailure(error, hint: ToolFailure.checkFile), retry: nil)
                 }
             }
         }
@@ -112,7 +112,7 @@ public final class PrepModel: ObservableObject {
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready(report) }
             } catch {
-                await MainActor.run { self.phase = .failed(error.localizedDescription, retry: report) }
+                await MainActor.run { self.phase = .failed(ToolFailure(error), retry: report) }
             }
         }
     }
@@ -227,33 +227,19 @@ struct PrepFlow: View {
         switch prep.phase {
         case .scanning:
             PrepHeader(prep: prep, model: model, subtitle: "검사하는 중…", closable: false)
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80).card()
+            LoadingCard()
         case .ready(let report):
             PrepReportView(prep: prep, model: model, report: report)
         case .working:
-            PrepHeader(prep: prep, model: model, subtitle: prep.zipping ? "ZIP으로 묶는 중…" : "고치는 중…", closable: false)
-            VStack(alignment: .leading, spacing: 10) {
-                ProgressBar(value: prep.fraction)
-                HStack {
-                    Text(prep.currentName.isEmpty ? " " : prep.currentName)
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("멈추기") { prep.stop() }.glassButton().controlSize(.small)
-                }
-            }
-            .padding(16)
-            .card()
+            PrepHeader(prep: prep, model: model,
+                       subtitle: "\(prep.zipping ? "ZIP으로 묶는 중…" : "고치는 중…") \(Int(prep.fraction * 100))%", closable: false)
+            WorkingRows(value: prep.fraction, name: prep.currentName) { prep.stop() }.padding(14).card()
         case .done(let report, let outcome, let zip):
             PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip)
-        case .failed(let message, let retry):
-            Group { ToolFailureCard(title: "준비하지 못했어요", message: message) {
-                Button("처음으로") { model.prep = nil }
-                if let retry {
-                    Button("보고서로 돌아가기") { prep.phase = .ready(retry) }
-                } else {
-                    Button("다시 검사") { prep.scan() }
-                }
-            } }
+        case .failed(let failure, let retry):
+            ToolFailureCard(title: "\(Fmt.quoted(prep.title)) 준비하지 못했어요", failure: failure, close: { model.prep = nil },
+                            again: retry.map { r in (ToolFailureCard.choose, { prep.phase = .ready(r) }) }
+                                ?? (ToolFailureCard.retry, { prep.scan() }))
         }
     }
 }
@@ -267,7 +253,7 @@ struct PrepHeader: View {
     var body: some View {
         ToolHeader(title: prep.title, subtitle: subtitle, isFolder: prep.urls.count > 1 || isFolder) {
             if closable {
-                IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.prep = nil }
+                CloseButton { model.prep = nil }
             }
         }
     }
@@ -366,6 +352,7 @@ struct PrepActions: View {
                 } label: {
                     Label("바로 ZIP으로 묶기", systemImage: "doc.zipper").frame(maxWidth: .infinity)
                 }
+                .keyboardShortcut(.defaultAction)
                 .glassButton(prominent: true)
             } else {
                 if chosen.isEmpty { ActionHint("고칠 항목을 하나 이상 켜 주세요") }
@@ -383,6 +370,7 @@ struct PrepActions: View {
                     } label: {
                         Text("복사본 만들기").frame(maxWidth: .infinity)
                     }
+                    .keyboardShortcut(.defaultAction)
                     .glassButton(prominent: true)
                     .help("‘Windows와 공유할 파일’ 폴더에 고친 복사본을 만들어요. 원본은 그대로예요")
                 }

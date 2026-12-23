@@ -13,7 +13,7 @@ public final class ShrinkModel: ObservableObject {
         case ready(Shrink.Report)
         case working(Shrink.Report)
         case done(Shrink.Report, Shrink.Outcome)
-        case failed(String, retry: Shrink.Report?)
+        case failed(ToolFailure, retry: Shrink.Report?)
     }
 
     let urls: [URL]
@@ -69,7 +69,7 @@ public final class ShrinkModel: ObservableObject {
             await MainActor.run {
                 switch result {
                 case .success(let report): self.phase = .ready(report)
-                case .failure(let error): self.phase = .failed(error.localizedDescription, retry: nil)
+                case .failure(let error): self.phase = .failed(ToolFailure(error, hint: ToolFailure.checkFile), retry: nil)
                 }
             }
         }
@@ -100,7 +100,7 @@ public final class ShrinkModel: ObservableObject {
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready(report) }
             } catch {
-                await MainActor.run { self.phase = .failed(error.localizedDescription, retry: report) }
+                await MainActor.run { self.phase = .failed(ToolFailure(error), retry: report) }
             }
         }
     }
@@ -181,33 +181,18 @@ struct ShrinkFlow: View {
         switch shrink.phase {
         case .scanning:
             ToolHeader(title: shrink.title, subtitle: "크기를 재는 중…", isFolder: isFolder) {}
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80).card()
+            LoadingCard()
         case .ready(let report):
             ShrinkReportView(shrink: shrink, model: model, report: report)
         case .working:
             ToolHeader(title: shrink.title, subtitle: "줄이는 중… \(Int(shrink.fraction * 100))%", isFolder: isFolder) {}
-            VStack(alignment: .leading, spacing: 10) {
-                ProgressBar(value: shrink.fraction)
-                HStack {
-                    Text(shrink.currentName.isEmpty ? " " : shrink.currentName)
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("멈추기") { shrink.stop() }.glassButton().controlSize(.small)
-                }
-            }
-            .padding(16)
-            .card()
+            WorkingRows(value: shrink.fraction, name: shrink.currentName) { shrink.stop() }.padding(14).card()
         case .done(_, let outcome):
             ShrinkDoneCard(model: model, outcome: outcome)
-        case .failed(let message, let retry):
-            Group { ToolFailureCard(title: "줄이지 못했어요", message: message) {
-                Button("처음으로") { model.shrink = nil }
-                if let retry {
-                    Button("보고서로 돌아가기") { shrink.phase = .ready(retry) }
-                } else {
-                    Button("다시 재기") { shrink.scan() }
-                }
-            } }
+        case .failed(let failure, let retry):
+            ToolFailureCard(title: "\(Fmt.quoted(shrink.title)) 줄이지 못했어요", failure: failure, close: { model.shrink = nil },
+                            again: retry.map { r in (ToolFailureCard.choose, { shrink.phase = .ready(r) }) }
+                                ?? (ToolFailureCard.retry, { shrink.scan() }))
         }
     }
 
@@ -236,7 +221,7 @@ struct ShrinkReportView: View {
 
     var body: some View {
         ToolHeader(title: shrink.title, subtitle: "파일 \(report.fileCount)개 · \(Fmt.bytes(report.totalBytes))", isFolder: isFolder) {
-            IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.shrink = nil }
+            CloseButton { model.shrink = nil }
         }
 
         if report.items.isEmpty {
@@ -303,6 +288,7 @@ struct ShrinkActions: View {
                 } label: {
                     Text("복사본 만들기").frame(maxWidth: .infinity)
                 }
+                .keyboardShortcut(.defaultAction)
                 .glassButton(prominent: true)
                 .help("‘용량 줄인 파일’ 폴더에 줄인 복사본을 만들어요. 원본은 그대로예요")
             }

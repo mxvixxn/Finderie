@@ -11,7 +11,7 @@ public final class AudioModel: ObservableObject {
         case ready
         case saving
         case done(Saved)
-        case failed(String, canRetry: Bool)
+        case failed(ToolFailure, canRetry: Bool)
     }
 
     /// 저장 결과 (Swift.Result와 헷갈리지 않게 Saved)
@@ -112,9 +112,9 @@ public final class AudioModel: ObservableObject {
                     self.output = clip.format
                     self.phase = .ready
                 case .failure(ZipError.cancelled):
-                    self.phase = .failed("열기를 멈췄어요", canRetry: false)
+                    self.phase = .failed(ToolFailure(reason: "열기를 멈췄어요", hint: "열려면 파일을 다시 놓아 주세요."), canRetry: false)
                 case .failure(let error):
-                    self.phase = .failed(error.localizedDescription, canRetry: false)
+                    self.phase = .failed(ToolFailure(error, hint: ToolFailure.checkFile), canRetry: false)
                 }
             }
         }
@@ -186,7 +186,7 @@ public final class AudioModel: ObservableObject {
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready }
             } catch {
-                await MainActor.run { self.phase = .failed(error.localizedDescription, canRetry: true) }
+                await MainActor.run { self.phase = .failed(ToolFailure(error), canRetry: true) }
             }
         }
     }

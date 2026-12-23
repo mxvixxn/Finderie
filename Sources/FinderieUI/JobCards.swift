@@ -13,7 +13,7 @@ struct ActiveSection: View {
             HStack {
                 Text("진행 중 · \(jobs.count)개").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                Button("모두 취소") { model.cancelAll() }
+                Button("모두 멈추기") { model.cancelAll() }
                     .buttonStyle(.link)
                     .font(.callout)
             }
@@ -29,45 +29,26 @@ struct JobProgressCard: View {
     @ObservedObject var job: Job
     @ObservedObject var model: AppModel
 
-    private var verb: String { job.kind == .compress ? "압축" : "풀기" }
+    private var isFolder: Bool {
+        job.inputs.count > 1 || (try? job.inputs.first?.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+    }
+    private var symbol: String { job.kind == .extract ? AppTab.zip.symbol : isFolder ? "folder" : "doc" }
 
     var body: some View {
-        if job.phase == .queued {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(job.displayName) \(verb)").font(.headline).lineLimit(1).truncationMode(.middle)
-                    Text("대기 중").font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 12) {
+            if job.phase == .queued {
+                ToolHeader(title: job.displayName, subtitle: "기다리는 중…", symbol: symbol) {
+                    Button("멈추기") { model.cancel(job) }.glassButton().controlSize(.small)
                 }
-                Spacer(minLength: 4)
-                IconButton(systemName: "xmark", label: "이 작업 취소", filled: true) { model.cancel(job) }
-            }
-            .padding(14)
-            .card()
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(job.displayName) \(job.kind == .compress ? "압축 중" : "푸는 중")")
-                            .font(.headline).lineLimit(1).truncationMode(.middle)
-                        Text(job.currentName.isEmpty ? "준비 중…" : job.currentName)
-                            .font(.callout).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle)
-                    }
-                    Spacer(minLength: 4)
-                    IconButton(systemName: "xmark", label: "이 작업 취소", filled: true) { model.cancel(job) }
-                }
-                ProgressBar(value: job.fraction)
-                    .accessibilityLabel("\(job.displayName) \(verb) 진행률")
-                    .accessibilityValue("\(Int(job.fraction * 100))%")
-                HStack {
-                    Text(detailLine).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                    Spacer()
-                    Text("\(Int(job.fraction * 100))%").font(.callout.weight(.semibold)).monospacedDigit()
+            } else {
+                ToolHeader(title: job.displayName, subtitle: "\(job.kind.workingTitle) \(Int(job.fraction * 100))%", symbol: symbol) {}
+                WorkingRows(value: job.fraction, name: job.currentName.isEmpty ? "준비 중…" : job.currentName, detail: detailLine) {
+                    model.cancel(job)
                 }
             }
-            .padding(14)
-            .card()
         }
+        .padding(14)
+        .card()
     }
 
     private var detailLine: String {
@@ -131,7 +112,7 @@ struct DoneCard: View {
 
     var body: some View {
         ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success,
-                   title: job.kind == .compress ? "압축 완료" : "풀기 완료",
+                   title: job.kind.doneTitle,
                    close: ("카드 닫기", { model.dismiss(job) })) {
             Text(job.summary)
         } content: {
@@ -189,17 +170,8 @@ struct ErrorCard: View {
 
     var body: some View {
         let f = job.failure
-        ResultCard(symbol: "exclamationmark.triangle.fill", tint: Theme.warning,
-                   title: f?.title ?? "작업을 마치지 못했어요", border: Theme.warning.opacity(0.35)) {
-            Text(f?.reason ?? "").foregroundStyle(.primary)
-            if let location = f?.location {
-                Text(location)
-                    .font(.caption.monospaced())
-                    .lineLimit(1).truncationMode(.middle)
-                    .help(location)
-                    .textSelection(.enabled)
-            }
-        } content: {
+        FailureCard(title: f?.title ?? "작업을 마치지 못했어요", reason: f?.reason ?? "", location: f?.location,
+                    hint: f?.hint ?? ToolFailure.tryLater, note: f?.cleanupNote) {
             if f?.needsPassword == true {
                 HStack(spacing: 8) {
                     Image(systemName: "lock.fill").foregroundStyle(Theme.accent).accessibilityHidden(true)
@@ -211,40 +183,13 @@ struct ErrorCard: View {
                 .frame(maxWidth: 320)
                 .onAppear { passwordFocused = true }
             }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("이렇게 해 보세요").font(.callout.weight(.semibold))
-                Text(f?.hint ?? "").font(.callout).fixedSize(horizontal: false, vertical: true)
-                Text(f?.cleanupNote ?? "").font(.callout).foregroundStyle(.secondary)
-            }
-            .multilineTextAlignment(.leading) // 여러 줄 안내는 왼쪽 정렬이 읽기 쉽다
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            HStack(spacing: 8) {
-                if f?.needsPassword == true {
-                    Button("닫기") { model.dismiss(job) }
-                        .glassButton()
-                        .controlSize(.large)
-                    Button(action: unlock) { ProminentLabel("풀기") }
-                        .glassButton(prominent: true)
-                        .tint(Theme.accent)
-                        .controlSize(.large)
-                        .disabled(password.isEmpty)
-                } else if f?.retryable ?? true {
-                    Button("닫기") { model.dismiss(job) }
-                        .glassButton()
-                        .controlSize(.large)
-                    Button { model.retry(job) } label: { ProminentLabel("다시 시도") }
-                        .glassButton(prominent: true)
-                        .tint(Theme.accent)
-                        .controlSize(.large)
-                } else {
-                    Button { model.dismiss(job) } label: { ProminentLabel("닫기") }
-                        .glassButton(prominent: true)
-                        .tint(Theme.accent)
-                        .controlSize(.large)
-                }
+        } buttons: {
+            if f?.needsPassword == true {
+                FailureButtons(close: { model.dismiss(job) }, again: ("풀기", unlock), disabled: password.isEmpty,
+                               escCloses: false)
+            } else {
+                FailureButtons(close: { model.dismiss(job) },
+                               again: f?.retryable ?? true ? (ToolFailureCard.retry, { model.retry(job) }) : nil, escCloses: false)
             }
         }
     }
@@ -268,7 +213,7 @@ struct CompactFinishedRow: View {
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(failed ? (job.failure?.title ?? "실패") : "\(job.displayName) \(job.kind == .compress ? "압축" : "풀기") 완료")
+                Text(failed ? (job.failure?.title ?? "실패") : "\(Fmt.quoted(job.displayName)) \(job.kind.doneTitle)")
                     .font(.headline).lineLimit(1).truncationMode(.middle)
                 Text(failed ? (job.failure?.reason ?? "") : job.summary)
                     .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)

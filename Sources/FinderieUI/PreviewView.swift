@@ -30,7 +30,8 @@ final class PreviewModel: ObservableObject {
     @Published var fileCount = 0
     @Published var totalSize: UInt64 = 0
     @Published var loading = true
-    @Published var errorText: String?
+    /// 목록을 읽지 못한 까닭
+    @Published var failure: Job.Failure?
     @Published var destinationChoice: DestinationChoice
     /// 암호가 걸린 항목이 있으면 풀기 전에 암호를 받는다
     @Published var encrypted = false
@@ -45,6 +46,7 @@ final class PreviewModel: ObservableObject {
 
     func load() {
         loading = true
+        failure = nil
         let zip = zip
         let decoding = decoding
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -53,7 +55,7 @@ final class PreviewModel: ObservableObject {
                 let tree = PreviewTree.build(entries)
                 await self?.show(tree)
             } catch {
-                await self?.show(error: error.localizedDescription)
+                await self?.show(error: error)
             }
         }
     }
@@ -65,12 +67,12 @@ final class PreviewModel: ObservableObject {
         fileCount = tree.files
         totalSize = tree.bytes
         encrypted = tree.encrypted
-        errorText = nil
+        failure = nil
         loading = false
     }
 
-    private func show(error: String) {
-        errorText = error
+    private func show(error: Error) {
+        failure = AppModel.failure(for: error, job: Job(kind: .extract, inputs: [zip], target: nil))
         loading = false
     }
 
@@ -168,50 +170,36 @@ struct PreviewView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            header
+        if let f = preview.failure {
+            FailureCard(title: "\(Fmt.quoted(name)) 열지 못했어요", reason: f.reason, location: f.location, hint: f.hint) {
+                EmptyView()
+            } buttons: {
+                FailureButtons(close: { model.preview = nil }, again: (ToolFailureCard.retry, { preview.load() }))
+            }
+        } else {
+            ToolHeader(title: name, subtitle: subtitle, symbol: AppTab.zip.symbol) {
+                CloseButton { model.preview = nil }
+            }
             if preview.loading {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("목록을 읽고 있어요…").font(.body).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 120)
-            } else if let error = preview.errorText {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.body)
-                    .foregroundStyle(Theme.warning)
-                    .frame(maxWidth: .infinity, minHeight: 80, alignment: .leading)
+                LoadingCard()
             } else {
-                banner
-                if preview.encrypted { passwordField }
+                options
                 fileList
             }
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "doc.zipper")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Theme.accent)
-                .frame(width: 44, height: 44)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(preview.zip.lastPathComponent)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1).truncationMode(.middle)
-                Text(preview.loading ? Fmt.bytes(preview.archiveSize)
-                     : "\(preview.fileCount)개 파일 · \(Fmt.bytes(preview.archiveSize)) · 풀면 \(Fmt.bytes(preview.totalSize))")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-        }
+    private var name: String { preview.zip.lastPathComponent.precomposedStringWithCanonicalMapping }
+
+    private var subtitle: String {
+        if preview.loading { return "목록을 읽는 중…" }
+        return "파일 \(preview.fileCount)개 · \(Fmt.bytes(preview.archiveSize)) · 풀면 \(Fmt.bytes(preview.totalSize))"
     }
 
     private var bannerText: (title: String, detail: String, warn: Bool) {
         switch preview.detected {
         case .cp949: return ("Windows(CP949)에서 만든 압축 파일이에요", "한글 이름을 자동으로 복원했어요. 깨져 보이면 인코딩을 바꿔 보세요.", false)
-        case .utf8Flag, .unicodeExtra: return ("한글 이름이 UTF-8로 저장된 파일이에요", "Windows와 Mac 어디서든 이름이 그대로 보여요.", false)
+        case .utf8Flag, .unicodeExtra: return ("UTF-8로 저장된 파일이에요", "Windows와 Mac 어디서든 이름이 그대로 보여요.", false)
         case .utf8NoFlag: return ("Mac에서 만든 압축 파일이에요", "한글 이름을 그대로 읽었어요.", false)
         case .ascii: return ("영문 이름만 들어 있어요", "인코딩 걱정 없이 풀 수 있어요.", false)
         case .forcedUTF8, .forcedCP949: return ("인코딩을 직접 지정했어요", "이름이 제대로 보이는지 아래 목록에서 확인해 보세요.", false)
@@ -219,50 +207,40 @@ struct PreviewView: View {
         }
     }
 
-    private var banner: some View {
+    /// 이름을 읽을 방식, 암호(걸려 있을 때), 풀 위치
+    private var options: some View {
         let t = bannerText
-        let tint = t.warn ? Theme.warning : Theme.accent
-        return HStack(spacing: 8) {
-            Image(systemName: t.warn ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .foregroundStyle(t.warn ? Theme.warning : Theme.success)
-                .accessibilityHidden(true)
-            Text(t.title).foregroundStyle(.secondary)
-                .help(t.detail)
-            Spacer(minLength: 4)
-            Menu {
-                Picker("이름 인코딩", selection: Binding(get: { preview.decoding }, set: { preview.setDecoding($0) })) {
+        return VStack(spacing: 0) {
+            OptionRow(title: "한글 이름", note: t.title, warns: t.warn) {
+                Picker("한글 이름", selection: Binding(get: { preview.decoding }, set: { preview.setDecoding($0) })) {
                     ForEach(NameDecoding.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.inline)
-            } label: {
-                HStack(spacing: 3) {
-                    Text(preview.decoding == .auto ? "자동" : preview.decoding.title)
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-                }
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(tint)
+                .help(t.detail)
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("파일 이름을 읽을 인코딩")
+            if preview.encrypted {
+                Divider().padding(.leading, 14)
+                OptionRow(title: "암호", note: "암호가 걸린 ZIP이에요") {
+                    SecureField("암호", text: $preview.password, prompt: Text("암호 입력"))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 180)
+                        .onSubmit { if !preview.password.isEmpty { model.extractFromPreview(preview) } }
+                }
+            }
+            Divider().padding(.leading, 14)
+            OptionRow(title: "풀 위치") {
+                Menu(preview.destinationTitle) {
+                    ForEach(ExtractDestination.allCases) { d in
+                        Button(d.title) { preview.destinationChoice = .preset(d) }
+                    }
+                    Divider()
+                    Button("다른 위치…") {
+                        if let url = Panels.pickFolder(prompt: "여기에 풀기") { preview.destinationChoice = .custom(url) }
+                    }
+                }
+            }
         }
-        .font(.callout)
-        .padding(.horizontal, 2)
-    }
-
-    /// 암호 ZIP일 때 목록 위에 나오는 암호 칸
-    private var passwordField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "lock.fill")
-                .foregroundStyle(Theme.accent)
-                .accessibilityHidden(true)
-            SecureField("암호가 걸린 ZIP이에요. 암호를 입력하세요", text: $preview.password)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { if !preview.password.isEmpty { model.extractFromPreview(preview) } }
-        }
-        .padding(.horizontal, 2)
+        .pickerStyle(.menu)
+        .card()
     }
 
     private var fileList: some View {
@@ -285,35 +263,23 @@ struct PreviewView: View {
 
 }
 
-/// 아래에 고정된 줄: 풀 위치, 취소 · 풀기
+/// 아래에 고정된 주 버튼: 풀기
 struct PreviewActions: View {
     @ObservedObject var preview: PreviewModel
     let model: AppModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("풀 위치").font(.callout).foregroundStyle(.secondary)
-            Menu {
-                ForEach(ExtractDestination.allCases) { d in
-                    Button(d.title) { preview.destinationChoice = .preset(d) }
-                }
-                Divider()
-                Button("다른 위치…") {
-                    if let url = Panels.pickFolder(prompt: "여기에 풀기") { preview.destinationChoice = .custom(url) }
-                }
+        if !preview.loading && preview.failure == nil {
+            let locked = preview.encrypted && preview.password.isEmpty
+            if locked { ActionHint("암호를 입력해 주세요") }
+            Button {
+                model.extractFromPreview(preview)
             } label: {
-                Text(preview.destinationTitle).font(.callout)
+                Text("풀기").frame(maxWidth: .infinity)
             }
-            .controlSize(.regular)
-            .fixedSize()
-            Spacer()
-            Button("취소") { model.preview = nil }
-                .keyboardShortcut(.cancelAction)
-                .glassButton()
-            Button { model.extractFromPreview(preview) } label: { ProminentLabel("풀기") }
-                .keyboardShortcut(.defaultAction)
-                .glassButton(prominent: true)
-                .disabled(preview.loading || preview.errorText != nil || (preview.encrypted && preview.password.isEmpty))
+            .keyboardShortcut(.defaultAction)
+            .glassButton(prominent: true)
+            .disabled(locked)
         }
     }
 }

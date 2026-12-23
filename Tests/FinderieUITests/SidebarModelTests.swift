@@ -66,8 +66,8 @@ final class SidebarModelTests: XCTestCase {
     func testManyFilesAreRefused() {
         model.settings.tab = .audio
         model.accept([wav, wav2])
-        guard case .failed(let message, let canRetry) = model.audio?.phase else { return XCTFail("not failed") }
-        XCTAssertEqual(message, "소리 파일은 한 번에 하나씩 자를 수 있어요")
+        guard case .failed(let failure, let canRetry) = model.audio?.phase else { return XCTFail("not failed") }
+        XCTAssertEqual(failure.reason, "소리 파일은 한 번에 하나씩 자를 수 있어요")
         XCTAssertFalse(canRetry)
     }
 

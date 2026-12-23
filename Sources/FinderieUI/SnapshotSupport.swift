@@ -123,7 +123,7 @@ public enum SnapshotSupport {
         case .ready(let r): return "shrink: ready items=\(r.items.count) total=\(r.totalBytes)"
         case .working: return "shrink: working"
         case .done(_, let o): return "shrink: done \(o.before) → \(o.after) shrunk=\(o.shrunk) kept=\(o.kept) failed=\(o.failed)"
-        case .failed(let m, _): return "shrink: failed \(m)"
+        case .failed(let m, _): return "shrink: failed \(m.reason)"
         }
     }
 
@@ -140,7 +140,7 @@ public enum SnapshotSupport {
         case .ready(let r): return "prep: ready files=\(r.fileCount) issues=\(r.issues.count) fixable=\(r.fixable.map(\.rawValue).sorted())"
         case .working: return "prep: working"
         case .done(_, let o, let zip): return "prep: done renamed=\(o.renamed) removed=\(o.removed) bom=\(o.bomAdded) converted=\(o.converted) zip=\(zip?.lastPathComponent ?? "-") folder=\(o.folder?.lastPathComponent ?? "-")"
-        case .failed(let m, _): return "prep: failed \(m)"
+        case .failed(let m, _): return "prep: failed \(m.reason)"
         }
     }
 }

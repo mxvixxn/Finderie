@@ -190,6 +190,15 @@ extension AudioModel {
     }
 }
 
+extension PreviewModel {
+    var statusItems: [StatusItem] {
+        if loading { return [.init("상태", "읽는 중…")] }
+        if failure != nil { return [.failed] }
+        return [.init("파일", "\(fileCount)개"), .init("압축 크기", Fmt.bytes(archiveSize)),
+                .init("풀면", Fmt.bytes(totalSize), accent: true)]
+    }
+}
+
 extension AppModel {
     /// 압축 · 풀기 작업 카드가 있을 때의 요약 (없는 것은 뺀다)
     var jobStatusItems: [StatusItem] {
@@ -263,10 +272,7 @@ private struct PreviewStatus: View {
     let model: AppModel
 
     var body: some View {
-        StatusPillView(location: [preview.zip], model: model, items: preview.loading ? [.init("상태", "읽는 중…")] : [
-            .init("파일", "\(preview.fileCount)개"), .init("압축 크기", Fmt.bytes(preview.archiveSize)),
-            .init("풀면", Fmt.bytes(preview.totalSize), accent: true),
-        ])
+        StatusPillView(location: [preview.zip], model: model, items: preview.statusItems)
     }
 }
 

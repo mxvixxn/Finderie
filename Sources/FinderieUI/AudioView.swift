@@ -30,37 +30,25 @@ struct AudioFlow: View {
         switch audio.phase {
         case .loading:
             ToolHeader(title: audio.title, subtitle: "여는 중…", isFolder: false) {
-                IconButton(systemName: "xmark", label: "멈추기", filled: true) {
+                CloseButton {
                     audio.stop()
                     model.audio = nil
                 }
             }
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80).card()
+            LoadingCard()
         case .ready:
             if let clip = audio.clip {
                 AudioEditor(audio: audio, model: model, clip: clip)
             }
         case .saving:
             ToolHeader(title: audio.title, subtitle: "저장하는 중… \(Int(audio.fraction * 100))%", isFolder: false) {}
-            VStack(alignment: .leading, spacing: 10) {
-                ProgressBar(value: audio.fraction)
-                HStack {
-                    Text("\(audio.output.title)로 저장해요").font(.callout).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("멈추기") { audio.stop() }.glassButton().controlSize(.small)
-                }
-            }
-            .padding(16)
-            .card()
+            WorkingRows(value: audio.fraction, name: "\(audio.output.title)로 저장해요") { audio.stop() }.padding(14).card()
         case .done(let saved):
             AudioDoneCard(audio: audio, model: model, saved: saved)
-        case .failed(let message, let canRetry):
-            Group { ToolFailureCard(title: canRetry ? "저장하지 못했어요" : "열지 못했어요", message: message) {
-                Button("처음으로") { model.audio = nil }
-                if canRetry {
-                    Button("다시 해 보기") { audio.phase = .ready }
-                }
-            } }
+        case .failed(let failure, let canRetry):
+            ToolFailureCard(title: "\(Fmt.quoted(audio.title)) \(canRetry ? "저장하지" : "열지") 못했어요", failure: failure,
+                            close: { model.audio = nil },
+                            again: canRetry ? (ToolFailureCard.choose, { audio.phase = .ready }) : nil)
         }
     }
 }
@@ -76,7 +64,7 @@ struct AudioEditor: View {
         ToolHeader(title: audio.title,
                    subtitle: "\(clip.format.title) · \(Fmt.clipLength(clip.duration)) · \(Fmt.bytes(clip.fileSize))",
                    isFolder: false) {
-            IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.audio = nil }
+            CloseButton { model.audio = nil }
         }
 
         VStack(alignment: .leading, spacing: 8) {
