@@ -16,7 +16,8 @@ public final class ShrinkModel: ObservableObject {
         case failed(ToolFailure, retry: Shrink.Report?)
     }
 
-    let urls: [URL]
+    /// 고른 항목. 원본을 바꾸다가 멈추면 그때까지 바뀐 이름으로 바뀐다.
+    private(set) var urls: [URL]
     let settings: AppSettings
     @Published var phase: Phase = .scanning { didSet { onPhaseChange?() } }
     /// 일하는 중인지가 바뀔 수 있을 때 (AppModel이 사이드바 진행 표시를 다시 계산한다)
@@ -77,30 +78,44 @@ public final class ShrinkModel: ObservableObject {
 
     func run(_ report: Shrink.Report, mode: SendPrep.Mode) {
         if mode == .inPlace && !confirmInPlace() { return }
+        start(report, mode: mode)
+    }
+
+    func start(_ report: Shrink.Report, mode: SendPrep.Mode) {
         let kinds = enabled.intersection(report.kinds)
         let level = level
         let hevc = settings.shrinkHEVC
         cancel = CancelToken()
         let token = cancel
+        let urls = urls
         fraction = 0
         currentName = ""
         phase = .working(report)
         Task.detached(priority: .userInitiated) {
+            var places: [URL?] = urls
             do {
                 let outcome = try Shrink.apply(report, kinds: kinds, level: level, hevc: hevc, mode: mode, progress: { f, name in
                     Task { @MainActor in
                         self.fraction = f
                         if !name.isEmpty { self.currentName = name }
                     }
-                }, cancel: token)
+                }, cancel: token, rootDone: { places[$0] = $1 })
                 await MainActor.run {
                     self.phase = .done(report, outcome)
                     self.onDone?()
                 }
-            } catch ZipError.cancelled {
-                await MainActor.run { self.phase = .ready(report) }
             } catch {
-                await MainActor.run { self.phase = .failed(ToolFailure(error), retry: report) }
+                // 원본을 바꾸던 중이면 이미 줄인 파일을 또 줄이지 않도록 새로 검사한다
+                let left = places.compactMap { $0 }
+                await MainActor.run {
+                    let stale = mode == .inPlace
+                    if stale { self.urls = left }
+                    if case ZipError.cancelled = error {
+                        if stale { self.cancel = CancelToken(); self.scan() } else { self.phase = .ready(report) }
+                    } else {
+                        self.phase = .failed(ToolFailure(error), retry: stale ? nil : report)
+                    }
+                }
             }
         }
     }

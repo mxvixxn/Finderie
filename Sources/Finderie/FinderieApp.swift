@@ -46,7 +46,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// 일하는 중에 창을 닫으면 앱은 남아서 하던 일을 마친다. Dock 아이콘을 누르면 창이 다시 열린다.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { !model.isWorking }
+
+    /// 일하는 중에 끄려고 하면 먼저 묻고, 끄기로 하면 만들다 만 파일을 치운 뒤에 끈다.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.isWorking else { return .terminateNow }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "아직 작업하는 중이에요"
+        alert.informativeText = "지금 끄면 하던 작업을 멈춰요. 이미 끝난 파일은 그대로 남아요."
+        alert.addButton(withTitle: "계속 작업하기")
+        alert.addButton(withTitle: "멈추고 끄기")
+        guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        model.stopAll()
+        Task {
+            await model.waitUntilIdle(timeout: .seconds(30))
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
 
     /// Dock 아이콘이나 Finder의 '다음으로 열기'로 들어온 파일: 창에 놓은 것과 똑같이 처리한다.
     /// 창이 있으면 SwiftUI가 첫 파일은 handleLink로 보내고, 여기에는 나머지만 온다 (하나만 열었으면 빈 목록).
@@ -108,6 +127,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     // MARK: 알림
+
+    /// 앱이 앞에 있어도 알림을 보여 준다. 결과가 보이는 중이면 애초에 알림을 보내지 않는다 (AppModel.announce).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound])
+    }
 
     /// 알림을 누르면 창을 앞으로 가져와 결과 카드를 보여 준다.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,

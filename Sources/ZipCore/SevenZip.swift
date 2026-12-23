@@ -91,6 +91,7 @@ public enum SevenZip {
         }
         if excludeMacFiles { removeJunk(in: staging) }
         let files = countFiles(in: staging)
+        Quarantine.copy(from: url.path, to: staging.path)
         let destination = try ArchiveReader.place(staging, in: parent, stem: ArchiveReader.stem(url))
         report.report(1, "", force: true)
         return ZipReader.Result(destination: destination, fileCount: files, encoding: .ascii, sequentialIO: true)

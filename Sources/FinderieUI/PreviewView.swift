@@ -111,6 +111,8 @@ enum PreviewTree {
     }
 
     static let maxRows = 400
+    /// 이보다 깊이 든 파일은 개수만 센다. 이름 하나로 수만 단계를 만든 ZIP도 있어서, 끝까지 따라가면 앱이 꺼진다.
+    static let maxDepth = 100
     private static let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "heic", "heif", "webp", "tif", "tiff", "bmp"]
 
     static func build(_ entries: [ZipReader.Entry]) -> Result {
@@ -122,6 +124,10 @@ enum PreviewTree {
             if parts.isEmpty || parts.contains(where: { $0 == "__MACOSX" || $0 == ".DS_Store" || $0.hasPrefix("._") }) { continue }
             counts[e.encoding, default: 0] += 1
             if e.isEncrypted && !e.isDirectory { result.encrypted = true }
+            if parts.count > maxDepth {
+                if !e.isDirectory { result.files += 1; result.bytes += e.size; result.hidden += 1 }
+                continue
+            }
             var node = root
             for (i, part) in parts.enumerated() {
                 let last = i == parts.count - 1

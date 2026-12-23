@@ -97,13 +97,19 @@ public enum Convert {
             if cancel?.isCancelled == true { throw ZipError.cancelled }
             let isDir = (try? root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             guard isDir else { add(root, shown: root.lastPathComponent); continue }
+            var unreadable: URL?
             guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-                                             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { continue }
+                                             options: [.skipsHiddenFiles, .skipsPackageDescendants],
+                                             errorHandler: { url, _ in unreadable = url; return false }) else { continue }
             for case let url as URL in walker {
                 if cancel?.isCancelled == true { throw ZipError.cancelled }
                 if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { continue }
-                let rel = String(url.path.dropFirst(root.path.count + 1))
+                // 경로 앞부분은 링크가 풀려서 root와 다를 수 있다 (/var → /private/var). 깊이만큼 뒤에서 떼어 온다.
+                let rel = url.pathComponents.suffix(walker.level).joined(separator: "/")
                 add(url, shown: root.lastPathComponent + "/" + rel)
+            }
+            if let unreadable {
+                throw Failure("폴더를 열지 못했어요: \(unreadable.lastPathComponent.precomposedStringWithCanonicalMapping)")
             }
         }
         return items
@@ -139,15 +145,24 @@ public enum Convert {
                 continue
             }
 
-            let tmp = dir + "/.finderie-\(UUID().uuidString).\(format.rawValue)"
+            // 여러 쪽 TIFF(스캔 문서)는 쪽마다 "이름-1", "이름-2"로 만든다. 모든 쪽이 다 되었을 때만 제자리에 놓는다.
+            let pages = pageCount(item.path)
+            let tmps = (0..<pages).map { _ in dir + "/.finderie-\(UUID().uuidString).\(format.rawValue)" }
+            defer { tmps.forEach { unlink($0) } }
             do {
-                try convert(item.path, to: tmp, format: format, quality: quality)
-                var st = stat()
-                if lstat(tmp, &st) == 0 { outcome.after += UInt64(st.st_size) }
-                try POSIX.rename(tmp, free(dir + "/" + base + "." + format.rawValue))
-                outcome.made += 1
+                for (page, tmp) in tmps.enumerated() {
+                    if cancel?.isCancelled == true { throw ZipError.cancelled }
+                    try convert(item.path, page: page, to: tmp, format: format, quality: quality)
+                }
+                for (page, tmp) in tmps.enumerated() {
+                    var st = stat()
+                    if lstat(tmp, &st) == 0 { outcome.after += UInt64(st.st_size) }
+                    try POSIX.rename(tmp, free(dir + "/" + base + (pages > 1 ? "-\(page + 1)" : "") + "." + format.rawValue))
+                    outcome.made += 1
+                }
+            } catch ZipError.cancelled {
+                throw ZipError.cancelled
             } catch {
-                unlink(tmp)
                 outcome.failed.append(item.shown + ": " + error.localizedDescription)
             }
         }
@@ -156,8 +171,8 @@ public enum Convert {
     }
 
     /// 사진 하나를 바꾼다. 방향은 실제 픽셀에 적용하고, 사진 정보(EXIF·GPS)는 담을 수 있는 형식이면 그대로 둔다.
-    static func convert(_ src: String, to dst: String, format: Format, quality: Double) throws {
-        let (image, props) = try load(src)
+    static func convert(_ src: String, page: Int = 0, to dst: String, format: Format, quality: Double) throws {
+        let (image, props) = try load(src, page: page)
         let flat = format.keepsAlpha ? image : try flatten(image)
 
         if format == .webp {
@@ -181,8 +196,15 @@ public enum Convert {
         guard CGImageDestinationFinalize(dest) else { throw Failure("\(format.title)로 저장하지 못했어요") }
     }
 
+    /// 쪽마다 따로 만들어야 하는 TIFF의 쪽 수. 다른 형식은 1이다.
+    static func pageCount(_ src: String) -> Int {
+        guard Format.of((src as NSString).pathExtension.lowercased()) == .tiff,
+              let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: src) as CFURL, nil) else { return 1 }
+        return max(1, CGImageSourceGetCount(source))
+    }
+
     /// 그림을 읽는다. SVG는 긴 변이 1024px 이상이 되게 그린다. 움직이는 GIF·WebP는 첫 장면만 쓴다.
-    static func load(_ src: String) throws -> (CGImage, [CFString: Any]) {
+    static func load(_ src: String, page: Int = 0) throws -> (CGImage, [CFString: Any]) {
         let url = URL(fileURLWithPath: src)
         if url.pathExtension.lowercased() == "svg" {
             guard let svg = NSImage(contentsOf: url), svg.size.width > 0, svg.size.height > 0 else {
@@ -203,7 +225,7 @@ public enum Convert {
             return (image, [:])
         }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let props = CGImageSourceCopyPropertiesAtIndex(source, page, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int else {
             throw Failure("사진을 읽지 못했어요")
         }
@@ -213,7 +235,7 @@ public enum Convert {
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, page, options as CFDictionary) else {
             throw Failure("사진을 읽지 못했어요")
         }
         return (image, props)

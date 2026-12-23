@@ -40,6 +40,11 @@ public enum ZipReader {
 
         /// Windows PowerShell 5.1의 Compress-Archive처럼 표준과 달리 '\'를 구분자로 쓰는 프로그램도 있다.
         public var isDirectory: Bool { name.hasSuffix("/") || name.hasSuffix("\\") }
+
+        /// 심볼릭 링크인지 (Unix나 macOS에서 만든 ZIP만 적어 둔다). 데이터는 링크가 가리키는 경로다.
+        var isSymbolicLink: Bool {
+            (madeByHost == 3 || madeByHost == 19) && (externalAttributes >> 16) & 0o170000 == 0o120000 && !isDirectory
+        }
     }
 
     public struct Result {
@@ -79,7 +84,7 @@ public enum ZipReader {
         if count == 0xFFFF || cdSize == 0xFFFF_FFFF || cdOffset == 0xFFFF_FFFF {
             guard eocd >= 20, tail.u32(eocd - 20) == 0x0706_4B50 else { throw ZipError.corrupt("Zip64 위치 표시 없음") }
             let z64Offset = tail.u64(eocd - 20 + 8)
-            guard z64Offset + 56 <= fileSize else { throw ZipError.corrupt("Zip64 끝 레코드 위치가 잘못됨") }
+            guard fileSize >= 56, z64Offset <= fileSize - 56 else { throw ZipError.corrupt("Zip64 끝 레코드 위치가 잘못됨") }
             try fh.seek(toOffset: z64Offset)
             let z = [UInt8](try fh.read(upToCount: 56) ?? Data())
             guard z.count == 56, z.u32(0) == 0x0606_4B50 else { throw ZipError.corrupt("Zip64 끝 레코드가 잘못됨") }
@@ -87,13 +92,14 @@ public enum ZipReader {
             cdSize = z.u64(40)
             cdOffset = z.u64(48)
         }
-        guard cdOffset + cdSize <= fileSize, count <= cdSize / 46 + 1 else { throw ZipError.corrupt("목록 위치가 잘못됨") }
+        guard cdOffset <= fileSize, cdSize <= fileSize - cdOffset, count <= cdSize / 46 + 1 else { throw ZipError.corrupt("목록 위치가 잘못됨") }
 
         try fh.seek(toOffset: cdOffset)
         let cd = [UInt8](try fh.read(upToCount: Int(cdSize)) ?? Data())
         guard cd.count == Int(cdSize) else { throw ZipError.corrupt("목록이 잘림") }
 
         var result: [Entry] = []
+        var sizes: UInt64 = 0, compressedSizes: UInt64 = 0
         var p = 0
         result.reserveCapacity(Int(count))
         for _ in 0..<Int(count) {
@@ -124,6 +130,13 @@ public enum ZipReader {
                 if csize == 0xFFFF_FFFF { csize = try next() }
                 if offset == 0xFFFF_FFFF { offset = try next() }
             }
+
+            // 손상된 값으로 계산하다가 넘치지 않도록 여기서 거른다. 뒤에서는 크기를 마음 놓고 더해도 된다.
+            guard csize <= fileSize, offset <= fileSize, usize <= UInt64(Int64.max) - sizes,
+                  csize <= UInt64(Int64.max) - compressedSizes
+            else { throw ZipError.corrupt("크기나 위치가 잘못됨: \(name)") }
+            sizes += usize
+            compressedSizes += csize
 
             result.append(Entry(
                 name: name,
@@ -238,6 +251,10 @@ public enum ZipReader {
                 .filter { $0 != "." && !$0.isEmpty }
             if parts.contains("..") { throw ZipError.unsafePath(e.name) }
             if parts.isEmpty { continue }
+            // macOS가 열 수 없을 만큼 긴 경로 (수만 단계로 겹친 폴더 같은 것)
+            guard e.name.utf8.count < Int(PATH_MAX) else {
+                throw ZipError.io(path: String(e.name.prefix(120)) + "…", code: ENAMETOOLONG, writing: true)
+            }
             planned.append((e, parts))
         }
 
@@ -292,10 +309,34 @@ public enum ZipReader {
         let total = max(planned.reduce(UInt64(0)) { $0 + $1.0.compressedSize }, 1)
         var encodingCounts: [DetectedEncoding: Int] = [:]
 
+        // Mac 디스크는 보통 Readme.txt와 readme.txt를 같은 파일로 본다. 그런 디스크에서는 겹치는 뒤의 파일에 번호를 붙인다.
+        let caseSensitive = (try? parent.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?
+            .volumeSupportsCaseSensitiveNames ?? false
+        func key(_ parts: [String]) -> String {
+            let path = parts.joined(separator: "/")
+            return caseSensitive ? path : path.lowercased()
+        }
+        var folders = Set<String>()
+        for (entry, parts) in planned {
+            var folder = entry.isDirectory ? parts : Array(parts.dropLast())
+            while !folder.isEmpty, folders.insert(key(folder)).inserted { folder.removeLast() }
+        }
+
         // 1단계: 검사하고 폴더를 먼저 만든다 (순서대로)
         var tasks: [String: (entry: Entry, dest: URL, label: String)] = [:]
+        var names: [String: String] = [:] // 이름을 맞춘 경로 → ZIP에 적힌 경로
         var createdDirs = Set<String>()
         for (entry, var parts) in planned {
+            if !entry.isDirectory {
+                // 같은 경로가 또 나오면 뒤의 것으로 바꾸고, 대소문자만 다르거나 폴더와 겹치면 따로 둔다
+                let original = parts.joined(separator: "/"), leaf = parts[parts.count - 1]
+                var n = 2
+                while folders.contains(key(parts)) || names[key(parts), default: original] != original {
+                    parts[parts.count - 1] = ZipWriter.numbered(leaf, n)
+                    n += 1
+                }
+                names[key(parts)] = original
+            }
             if let r = renameTop, parts[0] == r.from { parts[0] = r.to }
             let dest = parts.reduce(root) { $0.appendingPathComponent($1) }
             encodingCounts[entry.encoding, default: 0] += 1
@@ -316,7 +357,7 @@ public enum ZipReader {
             if createdDirs.insert(parentDir.path).inserted {
                 try fm.createDirectory(at: parentDir, withIntermediateDirectories: true)
             }
-            tasks[dest.path] = (entry, dest, parts.joined(separator: "/")) // 같은 경로가 또 나오면 뒤의 것으로
+            tasks[dest.path] = (entry, dest, parts.joined(separator: "/"))
         }
 
         // 2단계: 여러 코어로 동시에 푼다.
@@ -372,9 +413,16 @@ public enum ZipReader {
                     if k >= jobs.count || stop { break }
                     let job = jobs[k]
                     let f = files[job.file]
+                    // 큰 파일 하나를 푸는 동안에도 진행을 알리고, 멈추기를 확인한다
+                    let advance: (Int) throws -> Void = { n in
+                        try cancel?.check()
+                        lock.lock(); done += UInt64(n); let d = done; let failed = firstError; lock.unlock()
+                        if let failed { throw failed }
+                        report.report(Double(min(d, total)) / Double(total), f.label)
+                    }
                     do {
                         let n = job.chunk < 0
-                            ? try f.extractWhole(zipBytes, decompressor)
+                            ? try f.extractWhole(zipBytes, decompressor, advance)
                             : try f.extractChunk(job.chunk, zipBytes, decompressor)
                         lock.lock(); done += n; let d = done; lock.unlock()
                         report.report(Double(min(d, total)) / Double(total), f.label)
@@ -385,13 +433,29 @@ public enum ZipReader {
             }
         }
         if let firstError { throw firstError }
+
+        // 3단계: 링크는 모든 파일을 쓴 뒤에 만든다 (링크를 따라 바깥에 쓰는 일을 막는다)
+        let links = files.filter(\.entry.isSymbolicLink)
+        for f in links { try makeLink(f.dest, relative: f.label, in: root.path) }
+        files.forEach { $0.closeFile() }
+        Quarantine.copy(from: zip.path, to: destination.path)
         report.report(1, "", force: true)
 
         let main = encodingCounts
             .filter { $0.key != .ascii }
             .max { $0.value < $1.value }?.key ?? .ascii
         succeeded = true
-        return Result(destination: destination, fileCount: files.count, encoding: main, sequentialIO: plan.sequential)
+        return Result(destination: destination, fileCount: files.count - links.count, encoding: main, sequentialIO: plan.sequential)
+    }
+
+    /// 링크가 가리키는 경로를 담고 있는 파일을 진짜 링크로 바꾼다. 경로로 볼 수 없는 내용이면 파일로 둔다.
+    private static func makeLink(_ url: URL, relative: String, in root: String) throws {
+        if ArchiveReader.passesThroughLink(relative, in: root) { throw ZipError.unsafePath(relative) }
+        let target = try Data(contentsOf: url)
+        guard !target.isEmpty, target.count < Int(PATH_MAX), !target.contains(0) else { return }
+        guard unlink(url.path) == 0, (target + [0]).withUnsafeBytes({
+            symlink($0.baseAddress!.assumingMemoryBound(to: CChar.self), url.path)
+        }) == 0 else { throw ZipError.posix(url.path, writing: true) }
     }
 
     private static func dataStart(of e: Entry, in archive: Data) throws -> Int {
@@ -522,14 +586,16 @@ private final class OutputFile: @unchecked Sendable {
 
     // MARK: 통째로
 
-    func extractWhole(_ zip: UnsafeRawBufferPointer, _ d: OpaquePointer) throws -> UInt64 {
+    /// 진행을 advance로 알리지 않은 나머지 크기를 돌려준다.
+    func extractWhole(_ zip: UnsafeRawBufferPointer, _ d: OpaquePointer, _ advance: (Int) throws -> Void) throws -> UInt64 {
         let inLen = Int(entry.compressedSize)
         let size = Int(entry.size)
         let input = zip.baseAddress! + dataStart
         var crc = CRC32()
+        var rest = inLen
 
         if entry.isEncrypted {
-            return try extractEncrypted(input, inLen)
+            return try extractEncrypted(input, inLen, advance)
         }
         if entry.method == 0 {
             guard inLen == size else { throw ZipError.corrupt(entry.name) }
@@ -545,14 +611,17 @@ private final class OutputFile: @unchecked Sendable {
             try writeFile(buf, size)
         } else {
             // 색인 없는 큰 항목(다른 프로그램이 만든 ZIP): 메모리를 조금만 쓰며 순서대로 풀어 쓴다
-            crc = try streamInflate(input, inLen)
+            crc = try streamInflate(input, inLen) { n in
+                rest -= n
+                try advance(n)
+            }
         }
         guard crc.final == entry.crc else { throw ZipError.checksumMismatch(entry.name) }
-        return UInt64(inLen)
+        return UInt64(rest)
     }
 
     /// zlib으로 4MB씩 풀어서 바로 쓴다. 수십 GB 파일도 메모리를 몇 MB만 쓴다.
-    private func streamInflate(_ input: UnsafeRawPointer, _ inLen: Int) throws -> CRC32 {
+    private func streamInflate(_ input: UnsafeRawPointer, _ inLen: Int, _ advance: (Int) throws -> Void) throws -> CRC32 {
         let f = open(dest.path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
         guard f >= 0 else { throw ZipError.posix(dest.path, writing: true) }
         defer { close(f) }
@@ -568,6 +637,7 @@ private final class OutputFile: @unchecked Sendable {
         defer { buf.deallocate() }
         var crc = CRC32()
         var fed = 0
+        var told = 0 // advance로 알린 만큼
         var written = 0
         let src = UnsafeMutablePointer(mutating: input.assumingMemoryBound(to: Bytef.self))
 
@@ -591,6 +661,9 @@ private final class OutputFile: @unchecked Sendable {
             if rc != Z_OK && !(rc == Z_BUF_ERROR && (strm.avail_in > 0 || fed < inLen)) {
                 throw ZipError.corrupt("압축 데이터 오류: \(entry.name)")
             }
+            let used = fed - Int(strm.avail_in)
+            try advance(used - told)
+            told = used
         }
         guard written == Int(entry.size) else { throw ZipError.corrupt("크기가 맞지 않음: \(entry.name)") }
         applyAttributes(f)
@@ -600,7 +673,7 @@ private final class OutputFile: @unchecked Sendable {
     // MARK: 암호 항목
 
     /// 암호문을 4MB씩 해독하면서 바로 풀어 쓴다. 메모리는 몇 MB만 쓴다.
-    private func extractEncrypted(_ input: UnsafeRawPointer, _ inLen: Int) throws -> UInt64 {
+    private func extractEncrypted(_ input: UnsafeRawPointer, _ inLen: Int, _ advance: (Int) throws -> Void) throws -> UInt64 {
         let opened = try ZipEncryption.open(entry, data: input, length: inLen, password: password ?? "")
         let isAES = entry.aes != nil
         let payload = input + opened.payloadOffset
@@ -638,6 +711,7 @@ private final class OutputFile: @unchecked Sendable {
             plain.copyMemory(from: payload + fed, byteCount: n)
             opened.decryptor.decrypt(plain, n)
             fed += n
+            try advance(n)
             if method == 0 {
                 crc.update(UnsafeRawBufferPointer(start: plain, count: n))
                 try Self.writeAll(f, plain, n, at: written, dest)
@@ -674,7 +748,7 @@ private final class OutputFile: @unchecked Sendable {
             throw isAES ? ZipError.checksumMismatch(entry.name) : ZipError.wrongPassword(entry.name)
         }
         applyAttributes(f)
-        return UInt64(inLen)
+        return UInt64(inLen - payloadLen)
     }
 
     // MARK: 도우미

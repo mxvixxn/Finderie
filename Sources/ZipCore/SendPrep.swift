@@ -161,7 +161,7 @@ public enum SendPrep {
             if node.walksInside {
                 folders += 1
                 if !node.isJunk {
-                    let names = POSIX.list(path)
+                    let names = try POSIX.list(path)
                     node.children = try names.sorted().map { try load(path + "/" + $0, name: $0) }
                 }
             } else if !node.isJunk {
@@ -179,7 +179,7 @@ public enum SendPrep {
         let tree = try urls.map { url -> Node in
             let parent = url.deletingLastPathComponent().path
             let shown = url.lastPathComponent
-            let stored = POSIX.list(parent).first { $0 == shown } ?? shown
+            let stored = (try? POSIX.list(parent))?.first { $0 == shown } ?? shown
             return try load(parent == "/" ? "/" + stored : parent + "/" + stored, name: stored)
         }
         var issues: [Issue] = []
@@ -364,8 +364,11 @@ public enum SendPrep {
 
     public typealias Progress = @Sendable (_ fraction: Double, _ name: String) -> Void
 
+    /// rootDone은 원본을 고칠 때 맨 위 항목 하나가 끝날 때마다 몇 번째 항목이 어디로 갔는지(휴지통이면 nil) 알린다.
+    /// 도중에 멈추거나 실패해도 그때까지 바뀐 이름을 알 수 있다.
     public static func apply(_ report: Report, fixes: Set<Fix>, mode: Mode,
-                             progress: Progress? = nil, cancel: CancelToken? = nil) throws -> Outcome {
+                             progress: Progress? = nil, cancel: CancelToken? = nil,
+                             rootDone: (Int, URL?) -> Void = { _, _ in }) throws -> Outcome {
         let total = max(1, report.fileCount)
         var done = 0
         func step(_ node: Node) throws {
@@ -396,14 +399,15 @@ public enum SendPrep {
             var outcome = Outcome(items: [], folder: nil)
             // 맨 위 항목은 저마다 다른 폴더에 있을 수 있어서 폴더별로 이름을 정한다
             let byParent = Dictionary(grouping: report.tree) { ($0.path as NSString).deletingLastPathComponent }
+            let order = Dictionary(uniqueKeysWithValues: report.tree.enumerated().map { (ObjectIdentifier($1), $0) })
             var finalPaths: [ObjectIdentifier: String] = [:]
             for (parent, nodes) in byParent {
                 let p = plan(nodes, fixes: fixes)
                 for node in nodes {
-                    if let path = try fixInPlace(node, parent: parent, planned: p[ObjectIdentifier(node)],
-                                                 fixes: fixes, outcome: &outcome, step: step) {
-                        finalPaths[ObjectIdentifier(node)] = path
-                    }
+                    let path = try fixInPlace(node, parent: parent, planned: p[ObjectIdentifier(node)],
+                                              fixes: fixes, outcome: &outcome, step: step)
+                    if let path { finalPaths[ObjectIdentifier(node)] = path }
+                    if let i = order[ObjectIdentifier(node)] { rootDone(i, path.map { URL(fileURLWithPath: $0) }) }
                 }
             }
             let items = report.tree.compactMap { finalPaths[ObjectIdentifier($0)] }.map { URL(fileURLWithPath: $0) }
@@ -613,8 +617,9 @@ public enum POSIX {
     }
 
     /// 폴더 안 이름들을 디스크에 저장된 그대로. (FileManager는 "._"로 시작하는 파일을 숨겨서 직접 읽는다)
-    public static func list(_ path: String) -> [String] {
-        guard let dir = opendir(path) else { return [] }
+    /// 열 수 없는 폴더는 오류다. 빈 폴더로 보면 안의 파일이 말없이 빠진다.
+    public static func list(_ path: String) throws -> [String] {
+        guard let dir = opendir(path) else { throw fail("폴더를 열지", path) }
         defer { closedir(dir) }
         var names: [String] = []
         while let entry = readdir(dir) {

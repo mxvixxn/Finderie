@@ -64,6 +64,39 @@ final class ZipNamesTests: XCTestCase {
         XCTAssertEqual(try names(["시험"], .macDefault), ["시험/", "시험/CON.txt", "시험/끝점."].sorted())
     }
 
+    /// Mac 기본 방식도 글자는 그대로 두되, 다른 곳에서 온 같은 이름은 따로 담는다
+    func testMacDefaultKeepsSameNamedItemsApart() throws {
+        put("가/note.txt")
+        put("나/note.txt")
+        put("다/Note.txt")
+        XCTAssertEqual(try names(["가/note.txt", "나/note.txt", "다/Note.txt"], .macDefault),
+                       ["note.txt", "note (2).txt", "Note (3).txt"].sorted())
+    }
+
+    /// CP949에 없는 글자는 _로 바뀌므로, 바뀐 뒤의 이름이 겹치지 않아야 한다 (보조 필드를 모르는 옛 프로그램은 이 이름만 본다)
+    func testCP949NamesStayApartAfterReplacingCharacters() throws {
+        for name in ["😀.txt", "😁.txt", "_.txt", "한글.txt"] { put("시험/" + name) }
+        let zip = base.appendingPathComponent("cp949.zip")
+        try ZipWriter.compress([base.appendingPathComponent("시험")], to: zip, options: ZipOptions(nameEncoding: .windowsCP949))
+        let raw = try ZipReader.entries(of: zip, decoding: .cp949).map(\.name)
+        XCTAssertEqual(raw.sorted(), ["시험/", "시험/_.txt", "시험/_ (2).txt", "시험/_ (3).txt", "시험/한글.txt"].sorted())
+        let restored = try ZipReader.entries(of: zip).map(\.name)
+        XCTAssertTrue(restored.contains("시험/_.txt"), "원래 _.txt인 파일은 이름을 지킨다: \(restored)")
+    }
+
+    /// 열 수 없는 폴더를 빈 폴더로 담고 성공했다고 하지 않는다
+    func testUnreadableFolderIsAnError() throws {
+        put("시험/a.txt")
+        put("시험/비밀/b.txt")
+        let secret = base.appendingPathComponent("시험/비밀").path
+        chmod(secret, 0)
+        defer { chmod(secret, 0o755) }
+        XCTAssertThrowsError(try names(["시험"])) { error in
+            guard case ZipError.io(let path, EACCES, false) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(path.precomposedStringWithCanonicalMapping.hasSuffix("시험/비밀"), path)
+        }
+    }
+
     /// 다른 곳에 있는 같은 이름의 폴더를 함께 압축해도 내용이 섞이지 않는다
     func testSameNamedFoldersStayApart() throws {
         put("가/자료/하나.txt")

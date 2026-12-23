@@ -62,7 +62,7 @@ public enum ArchiveReader {
 
         var fileCount = 0
         var usedCP949 = false
-        var links: [(path: String, target: String)] = []
+        var links: [(path: String, relative: String, target: String)] = []
         var hardlinks: [(path: String, source: String)] = []
         var entry: OpaquePointer?
 
@@ -106,7 +106,7 @@ public enum ArchiveReader {
                 // 링크는 모든 파일을 쓴 뒤에 만든다 (링크를 따라 바깥에 쓰는 일을 막는다)
                 if let target = archive_entry_symlink_utf8(entry) ?? archive_entry_symlink(entry) {
                     try makeDirectory((dest as NSString).deletingLastPathComponent)
-                    links.append((dest, String(cString: target)))
+                    links.append((dest, relative, String(cString: target)))
                 }
                 archive_read_data_skip(a)
             case S_IFREG:
@@ -122,15 +122,19 @@ public enum ArchiveReader {
         }
 
         for h in hardlinks where fm.fileExists(atPath: h.source) {
+            try makeDirectory((h.path as NSString).deletingLastPathComponent) // 폴더 항목이 따로 없는 tar도 있다
             try? fm.removeItem(atPath: h.path)
             try fm.copyItem(atPath: h.source, toPath: h.path)
             fileCount += 1
         }
         for l in links {
+            // 앞에서 만든 링크 아래에 또 링크를 두면, 그 자리를 비우다가 링크가 가리키는 바깥 파일을 지우게 된다
+            if passesThroughLink(l.relative, in: staging.path) { throw ZipError.unsafePath(l.relative) }
             try? fm.removeItem(atPath: l.path)
             if symlink(l.target, l.path) != 0 { throw ZipError.posix(l.path, writing: true) }
         }
 
+        Quarantine.copy(from: url.path, to: staging.path)
         let destination = try place(staging, in: parent, stem: stem(url))
         report.report(1, "", force: true)
         return ZipReader.Result(destination: destination, fileCount: fileCount,
@@ -174,6 +178,17 @@ public enum ArchiveReader {
             .filter { $0 != "." && !$0.isEmpty }
         if parts.contains("..") { throw ZipError.unsafePath(name) }
         return parts
+    }
+
+    /// 항목까지 가는 길(항목 자신은 빼고)에 심볼릭 링크가 있는지. 대소문자만 다른 이름도 잡히도록 디스크에서 직접 본다.
+    static func passesThroughLink(_ relative: String, in root: String) -> Bool {
+        var path = root
+        for part in relative.split(separator: "/").dropLast() {
+            path += "/" + part
+            var st = stat()
+            if lstat(path, &st) == 0, st.st_mode & S_IFMT == S_IFLNK { return true }
+        }
+        return false
     }
 
     private static func makeDirectory(_ path: String) throws {

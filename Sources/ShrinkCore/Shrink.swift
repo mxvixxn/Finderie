@@ -156,7 +156,7 @@ public enum Shrink {
         let tree = try urls.map { url -> Node in
             let parent = url.deletingLastPathComponent().path
             let shown = url.lastPathComponent
-            let stored = POSIX.list(parent).first { $0 == shown } ?? shown
+            let stored = (try? POSIX.list(parent))?.first { $0 == shown } ?? shown
             return try load(parent + "/" + stored, name: stored, shown: display(stored))
         }
         return Report(roots: urls, items: items, fileCount: files, totalBytes: bytes, tree: tree)
@@ -173,6 +173,8 @@ public enum Shrink {
                   let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int
             else { return nil }
             let ext = (path as NSString).pathExtension.lowercased()
+            // 여러 쪽 TIFF나 움직이는 PNG·WebP는 첫 장만 남게 되므로 건드리지 않는다
+            if ["tif", "tiff", "png", "webp"].contains(ext), CGImageSourceGetCount(src) > 1 { return nil }
             let lossless = ["png", "tif", "tiff", "bmp"].contains(ext)
             let edge = Double(max(w, h))
             let est = levels.map { l -> UInt64 in
@@ -232,30 +234,43 @@ public enum Shrink {
 
     public typealias Progress = @Sendable (_ fraction: Double, _ name: String) -> Void
 
+    /// rootDone은 원본을 바꿀 때 맨 위 항목 하나가 끝날 때마다 몇 번째 항목이 어디에 있는지 알린다 (확장자가 바뀔 수 있다).
     public static func apply(_ report: Report, kinds: Set<Kind>, level: Level, hevc: Bool = false, mode: SendPrep.Mode,
-                             progress: Progress? = nil, cancel: CancelToken? = nil) throws -> Outcome {
+                             progress: Progress? = nil, cancel: CancelToken? = nil,
+                             rootDone: (Int, URL?) -> Void = { _, _ in }) throws -> Outcome {
         var outcome = Outcome()
         outcome.before = report.totalBytes
         let work = report.items.filter { kinds.contains($0.kind) }
         let totalWork = Double(max(1, work.reduce(0) { $0 + $1.size }))
         var doneWork = 0.0
 
-        func process(_ node: Node, into dst: String?) throws {
+        /// 한 폴더에 놓일 원래 이름들. 확장자가 바뀐 결과(song.flac → song.m4a)는 이 이름들을 비켜 간다.
+        func names(_ nodes: [Node]) -> Set<String> {
+            Set(nodes.map { $0.name.precomposedStringWithCanonicalMapping.lowercased() })
+        }
+
+        /// 원본을 바꿀 때는 그 파일의 마지막 자리를 돌려준다
+        @discardableResult
+        func process(_ node: Node, into dst: String?, siblings: Set<String>) throws -> String {
             if cancel?.isCancelled == true { throw ZipError.cancelled }
             if node.walksInside {
                 if let dst {
                     try POSIX.mkdir(dst)
-                    for child in node.children { try process(child, into: dst + "/" + child.name.precomposedStringWithCanonicalMapping) }
+                    let inside = names(node.children)
+                    for child in node.children {
+                        try process(child, into: dst + "/" + child.name.precomposedStringWithCanonicalMapping, siblings: inside)
+                    }
                 } else {
-                    for child in node.children { try process(child, into: nil) }
+                    for child in node.children { try process(child, into: nil, siblings: []) }
                 }
-                return
+                return node.path
             }
             guard let item = node.item, let kind = node.kind, kinds.contains(kind) else {
                 if let dst { try POSIX.copy(node.path, dst, recursive: true) }
                 outcome.after += node.size
-                return
+                return node.path
             }
+            var place = node.path
             let report: (Double) -> Void = { f in
                 progress?((doneWork + f * Double(item.size)) / totalWork, (item.path as NSString).lastPathComponent)
             }
@@ -283,13 +298,13 @@ public enum Shrink {
                 let sameExt = (node.name as NSString).pathExtension.lowercased() == outExt
                 let wanted = (sameExt ? node.name : base + "." + outExt).precomposedStringWithCanonicalMapping
                 if let dst {
-                    let target = free(((dst as NSString).deletingLastPathComponent) + "/" + wanted)
-                    try POSIX.rename(tmp, target)
+                    try POSIX.rename(tmp, sameExt ? dst : free(dir + "/" + wanted, avoiding: siblings))
                 } else {
                     var trashed: NSURL?
                     try FileManager.default.trashItem(at: URL(fileURLWithPath: node.path), resultingItemURL: &trashed)
                     if let t = trashed as URL? { outcome.trashed.append(t) }
-                    try POSIX.rename(tmp, sameExt ? node.path : free(dir + "/" + wanted))
+                    if !sameExt { place = free(dir + "/" + wanted) }
+                    try POSIX.rename(tmp, place)
                 }
                 outcome.after += made
                 outcome.shrunk += 1
@@ -299,6 +314,7 @@ public enum Shrink {
                 outcome.after += node.size
                 if made != nil { outcome.kept += 1 }
             }
+            return place
         }
 
         switch mode {
@@ -309,14 +325,17 @@ public enum Shrink {
             outcome.folder = URL(fileURLWithPath: folder)
             for root in report.tree {
                 let dst = free(folder + "/" + root.name.precomposedStringWithCanonicalMapping)
-                try process(root, into: dst)
+                try process(root, into: dst, siblings: names(report.tree))
                 // 맨 위가 파일이면 확장자가 바뀌었을 수 있다
-                let made = POSIX.list(folder).filter { !$0.hasPrefix(".") }
+                let made = try POSIX.list(folder).filter { !$0.hasPrefix(".") }
                 outcome.items = made.map { URL(fileURLWithPath: folder + "/" + $0) }
             }
         case .inPlace:
-            for root in report.tree { try process(root, into: nil) }
-            outcome.items = report.roots
+            for (i, root) in report.tree.enumerated() {
+                let place = URL(fileURLWithPath: try process(root, into: nil, siblings: []))
+                outcome.items.append(place)
+                rootDone(i, place)
+            }
         }
         progress?(1, "")
         return outcome
@@ -499,8 +518,12 @@ public enum Shrink {
     // MARK: 도움
 
     /// 비어 있는 경로 (있으면 " 2", " 3"…)
-    static func free(_ path: String) -> String {
-        guard POSIX.inode(path) != nil else { return path }
+    /// avoiding은 아직 없지만 곧 놓일 이름들(소문자)이라 역시 비켜 간다.
+    static func free(_ path: String, avoiding: Set<String> = []) -> String {
+        func taken(_ p: String) -> Bool {
+            POSIX.inode(p) != nil || avoiding.contains((p as NSString).lastPathComponent.lowercased())
+        }
+        guard taken(path) else { return path }
         let dir = (path as NSString).deletingLastPathComponent
         let name = (path as NSString).lastPathComponent
         let ext = (name as NSString).pathExtension
@@ -508,7 +531,7 @@ public enum Shrink {
         var n = 2
         while true {
             let candidate = dir + "/" + (ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
-            if POSIX.inode(candidate) == nil { return candidate }
+            if !taken(candidate) { return candidate }
             n += 1
         }
     }

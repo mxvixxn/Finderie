@@ -7,12 +7,20 @@ import ZipCore
 @MainActor
 final class CompressDraft: ObservableObject {
     let urls: [URL]
-    @Published var output: URL
+    @Published private(set) var output: URL
+    /// 저장 창에서 이미 있는 파일을 바꾸겠다고 했는지
+    private(set) var replacesOutput = false
     @Published var counts: FileStats.Counts?
 
     init(urls: [URL]) {
         self.urls = urls
         self.output = ZipWriter.suggestedOutputURL(for: urls)
+    }
+
+    /// 저장 창에서 고른 자리. 그때 있던 파일은 저장 창이 바꿀지 물어봤으니 바꿔도 되고, 나중에 생긴 파일은 지킨다.
+    func pick(_ url: URL) {
+        output = url
+        replacesOutput = FileManager.default.fileExists(atPath: url.path)
     }
 
     func measure(excludeMacFiles: Bool) {
@@ -76,7 +84,7 @@ struct CompressConfirmView: View {
             Divider().padding(.leading, Theme.cardInset)
             OptionRow(title: "저장 위치") {
                 Button("\(FileProblem.fileName(draft.output.deletingLastPathComponent().path))…") {
-                    if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.output = picked }
+                    if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.pick(picked) }
                 }
                 .help(draft.output.path)
             }

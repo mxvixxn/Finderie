@@ -129,6 +129,8 @@ public final class Job: ObservableObject, Identifiable {
     let displayName: String
     /// 압축: 만들 ZIP 경로 / 풀기: 풀 폴더 (nil이면 ZIP 옆)
     let target: URL?
+    /// 압축: target에 있는 파일을 바꿔도 되는지. 사용자가 저장 창에서 그러겠다고 한 때만 참이고, 아니면 "이름 2.zip"으로 만든다.
+    let replacesTarget: Bool
     let decoding: NameDecoding
     /// 암호 ZIP을 풀 때 쓸 암호 (기록에는 남기지 않는다)
     let password: String?
@@ -147,11 +149,12 @@ public final class Job: ObservableObject, Identifiable {
     @Published var failure: Failure?
     var startedAt: Date?
 
-    init(kind: Kind, inputs: [URL], target: URL?, decoding: NameDecoding = .auto, password: String? = nil,
-         displayName: String? = nil) {
+    init(kind: Kind, inputs: [URL], target: URL?, replacesTarget: Bool = false, decoding: NameDecoding = .auto,
+         password: String? = nil, displayName: String? = nil) {
         self.kind = kind
         self.inputs = inputs
         self.target = target
+        self.replacesTarget = replacesTarget
         self.decoding = decoding
         self.password = password
         self.displayName = displayName ?? Job.name(for: kind, inputs: inputs, target: target)
@@ -328,12 +331,12 @@ public final class AppModel: ObservableObject {
                 draft.measure(excludeMacFiles: settings.excludeMacFiles)
                 return
             }
-            var output = ZipWriter.suggestedOutputURL(for: urls)
+            let draft = CompressDraft(urls: urls)
             if chooseLocation {
-                guard let picked = Panels.pickSaveURL(suggested: output) else { return }
-                output = picked
+                guard let picked = Panels.pickSaveURL(suggested: draft.output) else { return }
+                draft.pick(picked)
             }
-            enqueue(Job(kind: .compress, inputs: urls, target: output))
+            enqueue(Job(kind: .compress, inputs: urls, target: draft.output, replacesTarget: draft.replacesOutput))
         }
     }
 
@@ -443,6 +446,30 @@ public final class AppModel: ObservableObject {
         }
     }
 
+    /// 지금 앱을 끄면 끊기는 일이 있는지. 검사나 미리보기는 잃을 것이 없어서 세지 않는다.
+    public var isWorking: Bool {
+        if jobs.contains(where: \.isActive) { return true }
+        if case .working = prep?.phase { return true }
+        if case .working = shrink?.phase { return true }
+        if case .working = convert?.phase { return true }
+        if case .saving = audio?.phase { return true }
+        return false
+    }
+
+    /// 하던 일을 모두 멈춘다. 만들다 만 파일을 치우는 데 잠깐 걸리므로 waitUntilIdle로 기다린다.
+    public func stopAll() {
+        cancelAll()
+        prep?.stop()
+        shrink?.stop()
+        convert?.stop()
+        audio?.stop()
+    }
+
+    public func waitUntilIdle(timeout: Duration) async {
+        let end = ContinuousClock.now + timeout
+        while isWorking, ContinuousClock.now < end { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+
     private func refreshBusy() {
         let now = Set(AppTab.allCases.filter { isBusy($0) })
         if now != busyTabs { busyTabs = now }
@@ -500,7 +527,7 @@ public final class AppModel: ObservableObject {
 
     /// 옵션 카드에서 [압축]
     func compressFromDraft(_ draft: CompressDraft) {
-        enqueue(Job(kind: .compress, inputs: draft.urls, target: draft.output))
+        enqueue(Job(kind: .compress, inputs: draft.urls, target: draft.output, replacesTarget: draft.replacesOutput))
         compressDraft = nil
     }
 
@@ -525,6 +552,7 @@ public final class AppModel: ObservableObject {
         let kind = job.kind
         let inputs = job.inputs
         let target = job.target
+        let replaces = job.replacesTarget
         let token = job.cancelToken
         let priority: TaskPriority = settings.background ? .utility : .userInitiated
 
@@ -547,8 +575,9 @@ public final class AppModel: ObservableObject {
             do {
                 switch kind {
                 case .compress:
-                    let out = target ?? ZipWriter.suggestedOutputURL(for: inputs)
-                    try ZipWriter.compress(inputs, to: out, options: options, progress: progress, cancel: token)
+                    let out = try ZipWriter.compress(inputs, to: target ?? ZipWriter.suggestedOutputURL(for: inputs),
+                                                     options: options, replaceExisting: replaces,
+                                                     progress: progress, cancel: token).output
                     let size = (try? out.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { UInt64($0) } ?? 0
                     let took = Date().timeIntervalSince(began)
                     await MainActor.run {
@@ -600,7 +629,7 @@ public final class AppModel: ObservableObject {
     /// 창을 보고 있지 않을 때(다른 앱이 앞에 있거나 다른 탭) 끝난 작업을 macOS 알림으로 알린다.
     private func announce(_ job: Job) {
         guard jobs.contains(where: { $0.id == job.id }) else { return } // 취소한 작업
-        let watching = Notifier.appIsActive && settings.tab == .zip && preview == nil && compressDraft == nil
+        let watching = Notifier.appIsWatched && settings.tab == .zip && preview == nil && compressDraft == nil
         guard !watching else { return }
         switch job.phase {
         case .done:
@@ -640,8 +669,8 @@ public final class AppModel: ObservableObject {
 
     func retry(_ job: Job, password: String? = nil) {
         dismiss(job)
-        enqueue(Job(kind: job.kind, inputs: job.inputs, target: job.target, decoding: job.decoding,
-                    password: password ?? job.password))
+        enqueue(Job(kind: job.kind, inputs: job.inputs, target: job.target, replacesTarget: job.replacesTarget,
+                    decoding: job.decoding, password: password ?? job.password))
     }
 
     func reveal(_ url: URL) {

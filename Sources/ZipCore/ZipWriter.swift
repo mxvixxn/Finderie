@@ -10,6 +10,8 @@ public enum ZipWriter {
         let size: UInt64
         let modified: Date
         let mode: UInt16
+        /// 심볼릭 링크면 가리키는 경로 (크기는 0으로 두고, 압축하지 않은 채 그대로 담는다)
+        let link: [UInt8]?
     }
 
     private struct CentralRecord {
@@ -57,6 +59,12 @@ public enum ZipWriter {
         return uniqueURL(in: dir, base: base, ext: "zip")
     }
 
+    /// "이름.txt" → "이름 (2).txt". 폴더 이름은 점이 있어도 끝에 붙인다.
+    static func numbered(_ name: String, _ n: Int, isDirectory: Bool = false) -> String {
+        let ext = (name as NSString).pathExtension
+        return isDirectory || ext.isEmpty ? "\(name) (\(n))" : "\((name as NSString).deletingPathExtension) (\(n)).\(ext)"
+    }
+
     static func uniqueURL(in dir: URL, base: String, ext: String) -> URL {
         let fm = FileManager.default
         let suffix = ext.isEmpty ? "" : ".\(ext)"
@@ -71,11 +79,14 @@ public enum ZipWriter {
 
     // MARK: - 압축
 
+    /// output에 이미 파일이 있으면 replaceExisting일 때만 바꿔 놓고, 아니면 "이름 2.zip"처럼 빈 이름에 만든다.
+    /// 압축하는 동안 생긴 파일도 지키려고 이름은 끝날 때 정한다. 진짜 결과는 ZipStats.output이다.
     @discardableResult
     public static func compress(
         _ items: [URL],
         to output: URL,
         options: ZipOptions,
+        replaceExisting: Bool = true,
         progress: ProgressHandler? = nil,
         cancel: CancelToken? = nil
     ) throws -> ZipStats {
@@ -83,7 +94,8 @@ public enum ZipWriter {
         report.report(0, "준비 중", force: true)
         let plan = ExecutionPlan.make(options, involving: items + [output])
         return try plan.withIOPolicy {
-            try compress(items, to: output, options: options, plan: plan, report: report, cancel: cancel)
+            try compress(items, to: output, options: options, replaceExisting: replaceExisting,
+                         plan: plan, report: report, cancel: cancel)
         }
     }
 
@@ -91,16 +103,15 @@ public enum ZipWriter {
         _ items: [URL],
         to output: URL,
         options: ZipOptions,
+        replaceExisting: Bool,
         plan: ExecutionPlan,
         report: ProgressThrottle,
         cancel: CancelToken?
     ) throws -> ZipStats {
         var sources = try collect(items, options: options)
         guard !sources.isEmpty else { throw ZipError.nothingToCompress }
-        if options.nameEncoding != .macDefault {
-            let names = windowsNames(sources)
-            for i in sources.indices { sources[i].name = names[i] }
-        }
+        let names = archiveNames(sources, encoding: options.nameEncoding)
+        for i in sources.indices { sources[i].name = names[i] }
 
         let totalBytes = max(sources.reduce(UInt64(0)) { $0 + $1.size }, 1)
         var doneBytes: UInt64 = 0
@@ -198,7 +209,11 @@ public enum ZipWriter {
             var written: UInt64 = 0
             var centralExtra = encoded.extra
 
-            if isEmpty {
+            if let link = src.link {
+                (crc, compressed, written) = (CRC32.checksum(link), UInt64(link.count), UInt64(link.count))
+                try out.write(localHeader(crc: crc, compressed: compressed, size: written))
+                try out.write(Data(link))
+            } else if isEmpty {
                 try out.write(localHeader(crc: 0, compressed: 0, size: 0))
             } else if src.size <= fileChunk {
                 // 조각 하나짜리(대부분의 파일): 결과를 먼저 받아서 헤더를 한 번에 완성해 쓴다
@@ -246,7 +261,7 @@ public enum ZipWriter {
             // 4GB 바로 아래 파일이 압축하다 4GB를 넘는 극히 드문 경우: 헤더를 이미 32비트로 써서 되돌릴 수 없다
             guard local64 || compressed < maxUInt32 else { throw ZipError.tooLarge(src.name) }
 
-            let type: UInt32 = src.isDirectory ? 0o040000 : 0o100000
+            let type: UInt32 = src.isDirectory ? 0o040000 : (src.link != nil ? 0o120000 : 0o100000)
             records.append(CentralRecord(
                 nameBytes: encoded.bytes,
                 extra: centralExtra,
@@ -334,11 +349,31 @@ public enum ZipWriter {
         try out.flush()
         try handle.close()
 
-        if fm.fileExists(atPath: output.path) { try fm.removeItem(at: output) }
-        try fm.moveItem(at: temp, to: output)
+        let placed = try settle(temp, at: output, replaceExisting: replaceExisting)
         finished = true
         report.report(1, "", force: true)
-        return ZipStats(sequentialIO: plan.sequential, threads: plan.threads)
+        return ZipStats(sequentialIO: plan.sequential, threads: plan.threads, output: placed)
+    }
+
+    /// 다 쓴 임시 파일을 제자리로 옮기고, 실제로 놓인 자리를 돌려준다
+    private static func settle(_ temp: URL, at output: URL, replaceExisting: Bool) throws -> URL {
+        let fm = FileManager.default
+        if replaceExisting {
+            if fm.fileExists(atPath: output.path) { try fm.removeItem(at: output) }
+            try fm.moveItem(at: temp, to: output)
+            return output
+        }
+        var tries = 0
+        while true {
+            let free = uniqueURL(in: output.deletingLastPathComponent(),
+                                 base: output.deletingPathExtension().lastPathComponent, ext: output.pathExtension)
+            do {
+                try fm.moveItem(at: temp, to: free)
+                return free
+            } catch let error as CocoaError where error.code == .fileWriteFileExists && tries < 20 {
+                tries += 1 // 이름을 고른 바로 뒤에 다른 작업이 그 이름을 썼다. 다음 이름으로 다시
+            }
+        }
     }
 
     // MARK: - 대상 수집
@@ -351,8 +386,20 @@ public enum ZipWriter {
             var st = stat()
             guard lstat(url.path, &st) == 0 else { throw ZipError.posix(url.path, writing: false) }
             let type = st.st_mode & S_IFMT
-            guard type == S_IFDIR || type == S_IFREG else { return } // 심볼릭 링크 등은 건너뜀
+            guard type == S_IFDIR || type == S_IFREG || type == S_IFLNK else { return } // 소켓, 장치 파일은 건너뜀
             let isDir = type == S_IFDIR
+            if isDir {
+                // 아래의 enumerator는 열 수 없는 폴더를 말없이 비어 있는 것처럼 지나친다
+                guard let dir = opendir(url.path) else { throw ZipError.posix(url.path, writing: false) }
+                closedir(dir)
+            }
+            var link: [UInt8]?
+            if type == S_IFLNK {
+                var target = [UInt8](repeating: 0, count: Int(PATH_MAX))
+                let n = readlink(url.path, &target, target.count)
+                guard n > 0 else { throw ZipError.posix(url.path, writing: false) }
+                link = Array(target[..<n])
+            }
             let size = UInt64(st.st_size)
             let mtime = Date(timeIntervalSince1970: TimeInterval(st.st_mtimespec.tv_sec))
             result.append(Source(
@@ -360,9 +407,10 @@ public enum ZipWriter {
                 root: root,
                 name: isDir ? name + "/" : name,
                 isDirectory: isDir,
-                size: isDir ? 0 : size,
+                size: isDir || link != nil ? 0 : size,
                 modified: mtime,
-                mode: UInt16(st.st_mode & 0o7777)
+                mode: UInt16(st.st_mode & 0o7777),
+                link: link
             ))
         }
 
@@ -385,12 +433,17 @@ public enum ZipWriter {
         return result
     }
 
-    // MARK: - Windows용 이름
+    // MARK: - 담을 이름
 
-    /// 경로의 각 부분을 "Windows로 보낼 준비"와 같은 규칙으로 고친다 (금지 문자, 끝의 점·공백, 예약 이름).
-    /// Windows는 대소문자를 가리지 않아서 한 폴더 안에서 이름이 겹치면 " (2)"를 붙인다. 바뀌지 않는 이름이 먼저 자리를 잡는다.
-    private static func windowsNames(_ sources: [Source]) -> [String] {
-        struct Entry { let index: Int; let leaf: String; let fixed: String }
+    /// 경로의 각 부분을 "Windows로 보낼 준비"와 같은 규칙으로 고친다 (금지 문자, 끝의 점·공백, 예약 이름). Mac 기본 방식은 글자를 고치지 않는다.
+    /// Windows와 Mac은 대소문자를 가리지 않아서 한 폴더 안에서 이름이 겹치면 " (2)"를 붙인다. 바뀌지 않는 이름이 먼저 자리를 잡는다.
+    private static func archiveNames(_ sources: [Source], encoding: NameEncoding) -> [String] {
+        struct Entry { let index: Int; let leaf: String; let fixed: String; let changes: Bool }
+        // 겹치는지는 ZIP에 실제로 적힐 글자로 본다. CP949에서는 😀.txt와 😁.txt가 둘 다 _.txt가 된다.
+        func written(_ name: String) -> String { encoding == .windowsCP949 ? cp949Spelling(name) : name }
+        func fix(_ leaf: String) -> String {
+            encoding == .macDefault ? leaf : SendPrep.fixName(leaf, convertHEIC: false).name
+        }
         struct Folder: Hashable { let root: Int; let path: String }
         let top = Folder(root: -1, path: "") // 맨 위는 고른 항목이 모두 함께 쓴다
         var groups: [Folder: [Entry]] = [:] // 원래 부모 폴더 → 그 안의 항목
@@ -401,7 +454,8 @@ public enum ZipWriter {
             let parent = slash.map { Folder(root: src.root, path: String(path[..<$0])) } ?? top
             let leaf = slash.map { String(path[path.index(after: $0)...]) } ?? path
             if groups[parent] == nil { order.append(parent) }
-            groups[parent, default: []].append(Entry(index: i, leaf: leaf, fixed: SendPrep.fixName(leaf, convertHEIC: false).name))
+            let fixed = fix(leaf)
+            groups[parent, default: []].append(Entry(index: i, leaf: leaf, fixed: fixed, changes: written(fixed) != leaf))
         }
 
         // 폴더는 안의 항목보다 먼저 나오므로, 부모 폴더의 고친 경로는 늘 먼저 정해져 있다
@@ -411,18 +465,14 @@ public enum ZipWriter {
             let base = renamedDirs[parent] ?? parent.path
             let entries = groups[parent] ?? []
             var taken = Set<String>()
-            for e in entries.filter({ $0.fixed == $0.leaf }) + entries.filter({ $0.fixed != $0.leaf }) {
+            for e in entries.filter({ !$0.changes }) + entries.filter(\.changes) {
                 let isDir = sources[e.index].isDirectory
-                let ext = (e.fixed as NSString).pathExtension
                 var candidate = e.fixed
                 var n = 2
-                while taken.contains(candidate.lowercased()) {
-                    candidate = isDir || ext.isEmpty
-                        ? "\(e.fixed) (\(n))"
-                        : "\((e.fixed as NSString).deletingPathExtension) (\(n)).\(ext)"
+                while !taken.insert(written(candidate).lowercased()).inserted {
+                    candidate = numbered(e.fixed, n, isDirectory: isDir)
                     n += 1
                 }
-                taken.insert(candidate.lowercased())
                 let full = base.isEmpty ? candidate : base + "/" + candidate
                 if isDir {
                     let path = parent == top ? e.leaf : parent.path + "/" + e.leaf
@@ -442,6 +492,13 @@ public enum ZipWriter {
         let extra: Data
     }
 
+    /// CP949에 없는 글자(이모지 등)를 _로 바꾼 이름
+    static func cp949Spelling(_ name: String) -> String {
+        String(name.precomposedStringWithCanonicalMapping.map { ch -> Character in
+            String(ch).data(using: Encodings.cp949) == nil ? "_" : ch
+        })
+    }
+
     static func encodeName(_ path: String, as encoding: NameEncoding) -> EncodedName {
         switch encoding {
         case .macDefault:
@@ -454,14 +511,7 @@ public enum ZipWriter {
 
         case .windowsCP949:
             let s = path.precomposedStringWithCanonicalMapping
-            var bytes: [UInt8] = []
-            for ch in s {
-                if let d = String(ch).data(using: Encodings.cp949) {
-                    bytes.append(contentsOf: d)
-                } else {
-                    bytes.append(UInt8(ascii: "_"))
-                }
-            }
+            let bytes = cp949Spelling(s).flatMap { [UInt8](String($0).data(using: Encodings.cp949) ?? Data("_".utf8)) }
             // 7-Zip·반디집 등은 이 보조 필드(Info-ZIP Unicode Path)로 원래 이름을 복원한다.
             var extra = Data()
             if s.unicodeScalars.contains(where: { !$0.isASCII }) {
@@ -482,6 +532,8 @@ public struct ZipStats: Sendable {
     /// 외장·네트워크 드라이브라서 순서대로 읽었는지
     public let sequentialIO: Bool
     public let threads: Int
+    /// 실제로 만든 ZIP
+    public let output: URL
 }
 
 /// 작은 쓰기를 모아서 한 번에 디스크에 쓴다. 이미 쓴 위치를 고쳐 쓰는 것(patch)도 지원.

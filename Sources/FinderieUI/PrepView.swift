@@ -15,7 +15,8 @@ public final class PrepModel: ObservableObject {
         case failed(ToolFailure, retry: SendPrep.Report?)
     }
 
-    let urls: [URL]
+    /// 고른 항목. 원본을 고치다가 멈추면 그때까지 바뀐 이름으로 바뀐다.
+    private(set) var urls: [URL]
     let settings: AppSettings
     @Published var phase: Phase = .scanning { didSet { onPhaseChange?() } }
     /// 일하는 중인지가 바뀔 수 있을 때 (AppModel이 사이드바 진행 표시를 다시 계산한다)
@@ -78,41 +79,55 @@ public final class PrepModel: ObservableObject {
     /// 원본 고치기는 한 번 더 묻는다
     func run(_ report: SendPrep.Report, mode: SendPrep.Mode) {
         if mode == .inPlace && !confirmInPlace(report) { return }
+        start(report, mode: mode)
+    }
+
+    func start(_ report: SendPrep.Report, mode: SendPrep.Mode) {
         let fixes = enabled.intersection(report.fixable)
         let makeZip = settings.prepMakeZip
         let zipOptions = settings.zipOptions()
         cancel = CancelToken()
         let token = cancel
+        let urls = urls
         fraction = 0
         currentName = ""
         zipping = false
         phase = .working(report)
         Task.detached(priority: .userInitiated) {
+            var places: [URL?] = urls
             do {
                 let outcome = try SendPrep.apply(report, fixes: fixes, mode: mode, progress: { f, name in
                     Task { @MainActor in
                         self.fraction = makeZip ? f * 0.6 : f
                         self.currentName = name
                     }
-                }, cancel: token)
+                }, cancel: token, rootDone: { places[$0] = $1 })
                 var zip: URL?
                 if makeZip, !outcome.items.isEmpty {
                     await MainActor.run { self.zipping = true }
                     let target = ZipWriter.suggestedOutputURL(for: outcome.items)
-                    try ZipWriter.compress(outcome.items, to: target, options: zipOptions, progress: { f, _ in
+                    zip = try ZipWriter.compress(outcome.items, to: target, options: zipOptions, replaceExisting: false,
+                                                 progress: { f, _ in
                         Task { @MainActor in self.fraction = 0.6 + 0.4 * f }
-                    }, cancel: token)
-                    zip = target
+                    }, cancel: token).output
                 }
                 let finished = zip
                 await MainActor.run {
                     self.phase = .done(report, outcome, zip: finished)
                     self.onDone?()
                 }
-            } catch ZipError.cancelled {
-                await MainActor.run { self.phase = .ready(report) }
             } catch {
-                await MainActor.run { self.phase = .failed(ToolFailure(error), retry: report) }
+                // 원본을 고치던 중이면 이미 바뀐 파일이 있어서 옛 보고서를 다시 쓸 수 없다. 새로 검사한다.
+                let left = places.compactMap { $0 }
+                await MainActor.run {
+                    let stale = mode == .inPlace
+                    if stale, !left.isEmpty { self.urls = left }
+                    if case ZipError.cancelled = error {
+                        if stale { self.cancel = CancelToken(); self.scan() } else { self.phase = .ready(report) }
+                    } else {
+                        self.phase = .failed(ToolFailure(error), retry: stale ? nil : report)
+                    }
+                }
             }
         }
     }
