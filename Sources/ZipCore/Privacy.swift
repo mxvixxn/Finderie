@@ -57,9 +57,21 @@ enum Privacy {
 
     private static func inspectVideo(_ path: String) -> [Finding] {
         let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        guard let items = blocking({ try await asset.load(.metadata) }) else { return [] }
-        let keys = items.compactMap { $0.identifier?.rawValue.lowercased() }
-        return keys.contains(where: { $0.contains("location") }) ? [Finding(kind: .videoLocation, note: nil)] : []
+        // 영상 전체와 트랙마다 따로 적힌 정보를 모두 본다
+        let found = blocking {
+            if try await asset.load(.metadata).compactMap(\.identifier).contains(where: isLocation) { return true }
+            for track in try await asset.load(.tracks) {
+                if try await track.load(.metadata).compactMap(\.identifier).contains(where: isLocation) { return true }
+            }
+            return false
+        }
+        return found == true ? [Finding(kind: .videoLocation, note: nil)] : []
+    }
+
+    /// 아이폰 MOV는 "…location.ISO6709", MP4·M4V는 "uiso/loci", 안드로이드는 "uiso/©xyz"(%A9xyz)로 적는다
+    @Sendable private static func isLocation(_ id: AVMetadataIdentifier) -> Bool {
+        let key = id.rawValue.lowercased()
+        return key.contains("location") || key.hasSuffix("/loci") || key.hasSuffix("/%a9xyz")
     }
 
     private static func inspectPDF(_ path: String) -> [Finding] {
@@ -89,13 +101,29 @@ enum Privacy {
         case .pdf: try stripPDF(src, to: dst)
         case .office: try stripOffice(src, to: dst)
         }
+        try confirmClean(dst, name: (src as NSString).lastPathComponent)
     }
 
-    /// 다시 압축하지 않고 메타데이터만 바꿔 쓴다 (CGImageDestinationCopyImageSource)
+    /// 다시 압축하지 않고 메타데이터만 바꿔 쓴다. PNG와 TIFF는 ImageIO가 정보를 남겨서 PhotoScrub이 맡는다.
     static func stripPhoto(_ src: String, to dst: String) throws {
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: src) as CFURL, nil),
-              let type = CGImageSourceGetType(source),
-              let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dst) as CFURL, type, 1, nil)
+              let type = CGImageSourceGetType(source)
+        else { throw SendPrep.Failure(message: "사진을 읽지 못했어요") }
+        switch type as String {
+        case "public.png":
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+            let data = try Data(contentsOf: URL(fileURLWithPath: src))
+            try POSIX.write(PhotoScrub.png(data, orientation: props?[kCGImagePropertyOrientation] as? Int ?? 1), to: dst)
+        case "public.tiff":
+            try POSIX.write(PhotoScrub.tiff(Data(contentsOf: URL(fileURLWithPath: src))), to: dst)
+        default:
+            try rewriteMetadata(source, type: type, to: dst)
+        }
+    }
+
+    /// JPG · HEIC (CGImageDestinationCopyImageSource)
+    private static func rewriteMetadata(_ source: CGImageSource, type: CFString, to dst: String) throws {
+        guard let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dst) as CFURL, type, 1, nil)
         else { throw SendPrep.Failure(message: "사진을 읽지 못했어요") }
         let meta = CGImageSourceCopyMetadataAtIndex(source, 0, nil).flatMap { CGImageMetadataCreateMutableCopy($0) }
             ?? CGImageMetadataCreateMutable()
@@ -112,6 +140,13 @@ enum Privacy {
         var error: Unmanaged<CFError>?
         guard CGImageDestinationCopyImageSource(dest, source, options as CFDictionary, &error) else {
             throw SendPrep.Failure(message: "사진 정보를 지우지 못했어요")
+        }
+    }
+
+    /// 사본을 다시 살펴본다. 남은 것이 있으면 지웠다고 하지 않고 오류로 끝낸다.
+    static func confirmClean(_ path: String, name: String) throws {
+        guard inspect(path).isEmpty else {
+            throw SendPrep.Failure(message: "개인정보를 다 지우지 못했어요: \(SendPrep.display(name))")
         }
     }
 
