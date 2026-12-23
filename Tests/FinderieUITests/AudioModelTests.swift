@@ -98,8 +98,8 @@ final class AudioModelTests: XCTestCase {
         let m = AudioModel(url: AudioFixture.write(Data("메모".utf8), "메모.txt", in: dir))
         m.load()
         await waitUntil { if case .failed = m.phase { return true }; return false }
-        guard case .failed(let message, let canRetry) = m.phase else { return XCTFail("not failed: \(m.phase)") }
-        XCTAssertEqual(message, "mp3나 wav 파일을 놓아 주세요")
+        guard case .failed(let failure, let canRetry) = m.phase else { return XCTFail("not failed: \(m.phase)") }
+        XCTAssertEqual(failure.reason, "mp3나 wav 파일을 놓아 주세요")
         XCTAssertFalse(canRetry)
     }
 
@@ -135,8 +135,8 @@ final class AudioModelTests: XCTestCase {
         m.stop()
         m.load()
         await waitUntil { if case .failed = m.phase { return true }; return false }
-        guard case .failed(let message, let canRetry) = m.phase else { return XCTFail("not failed: \(m.phase)") }
-        XCTAssertEqual(message, "열기를 멈췄어요")
+        guard case .failed(let failure, let canRetry) = m.phase else { return XCTFail("not failed: \(m.phase)") }
+        XCTAssertEqual(failure.reason, "열기를 멈췄어요")
         XCTAssertFalse(canRetry)
     }
 

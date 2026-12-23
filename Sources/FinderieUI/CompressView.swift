@@ -48,81 +48,58 @@ struct CompressConfirmView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 12) {
-                ZipperGlyph(size: 36)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(draft.output.lastPathComponent)
-                        .font(.title3.weight(.semibold))
-                        .lineLimit(1).truncationMode(.middle)
-                    Text(draft.summary).font(.callout).foregroundStyle(.secondary)
-                }
-            }
-
-            VStack(spacing: 0) {
-                row("한글 이름") {
-                    Picker("한글 이름", selection: $settings.nameEncoding) {
-                        ForEach(NameEncoding.allCases) { Text($0.shortTitle).tag($0) }
-                    }
-                    .help(settings.nameEncoding.detail)
-                }
-                Divider().padding(.leading, 14)
-                row("속도") {
-                    Picker("속도", selection: $settings.level) {
-                        ForEach(CompressionLevel.allCases) { Text($0.title).tag($0) }
-                    }
-                    .help("빠르게는 크기가 조금 크고, 최대 압축은 조금 느려요")
-                }
-                Divider().padding(.leading, 14)
-                row("Mac 숨김 파일 빼기") {
-                    Toggle("Mac 숨김 파일 빼기", isOn: $settings.excludeMacFiles)
-                        .toggleStyle(.switch)
-                        .controlSize(.small)
-                        .help(".DS_Store, ._파일, __MACOSX처럼 Windows에서 쓸모없는 파일을 빼요")
-                }
-            }
-            .labelsHidden()
-            .pickerStyle(.menu)
-            .card()
-
+        ToolHeader(title: draft.output.lastPathComponent, subtitle: draft.summary, symbol: AppTab.zip.symbol) {
+            CloseButton { model.compressDraft = nil }
         }
+
+        VStack(spacing: 0) {
+            OptionRow(title: "한글 이름") {
+                Picker("한글 이름", selection: $settings.nameEncoding) {
+                    ForEach(NameEncoding.allCases) { Text($0.shortTitle).tag($0) }
+                }
+                .help(settings.nameEncoding.detail)
+            }
+            Divider().padding(.leading, 14)
+            OptionRow(title: "속도") {
+                Picker("속도", selection: $settings.level) {
+                    ForEach(CompressionLevel.allCases) { Text($0.title).tag($0) }
+                }
+                .help("빠르게는 크기가 조금 크고, 최대 압축은 조금 느려요")
+            }
+            Divider().padding(.leading, 14)
+            OptionRow(title: "Mac 숨김 파일 빼기") {
+                Toggle("Mac 숨김 파일 빼기", isOn: $settings.excludeMacFiles)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help(".DS_Store, ._파일, __MACOSX처럼 Windows에서 쓸모없는 파일을 빼요")
+            }
+            Divider().padding(.leading, 14)
+            OptionRow(title: "저장 위치") {
+                Button("\(FileProblem.fileName(draft.output.deletingLastPathComponent().path))…") {
+                    if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.output = picked }
+                }
+                .help(draft.output.path)
+            }
+        }
+        .pickerStyle(.menu)
+        .card()
         .onChange(of: settings.excludeMacFiles) { _, on in draft.measure(excludeMacFiles: on) }
-    }
-
-    private func row<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack {
-            Text(title).font(.body)
-            Spacer()
-            control().fixedSize()
-        }
-        .padding(.horizontal, 14)
-        .frame(height: 44)
     }
 }
 
-/// 아래에 고정된 줄: 저장 위치, 취소 · 압축
+/// 아래에 고정된 주 버튼: 압축
 struct CompressActions: View {
     @ObservedObject var draft: CompressDraft
     let model: AppModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("저장 위치").font(.callout).foregroundStyle(.secondary)
-            Button(draft.output.deletingLastPathComponent().lastPathComponent) {
-                if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.output = picked }
-            }
-            .buttonStyle(.link)
-            .font(.callout)
-            .lineLimit(1).truncationMode(.middle)
-            .help(draft.output.path)
-            .controlSize(.regular)
-            Spacer()
-            Button("취소") { model.compressDraft = nil }
-                .keyboardShortcut(.cancelAction)
-                .glassButton()
-            Button { model.compressFromDraft(draft) } label: { ProminentLabel("압축") }
-                .keyboardShortcut(.defaultAction)
-                .glassButton(prominent: true)
+        Button {
+            model.compressFromDraft(draft)
+        } label: {
+            Text("압축").frame(maxWidth: .infinity)
         }
+        .keyboardShortcut(.defaultAction)
+        .glassButton(prominent: true)
+        .help("\(draft.output.lastPathComponent) 파일을 만들어요. 원본은 그대로예요")
     }
 }

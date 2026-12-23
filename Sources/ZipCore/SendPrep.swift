@@ -73,7 +73,14 @@ public enum SendPrep {
 
     public struct Failure: LocalizedError {
         public let message: String
-        public init(message: String) { self.message = message }
+        /// 시스템 오류였으면 그 번호(errno)와 막힌 경로. 화면이 원인별 해결 방법을 고르는 데 쓴다
+        public let code: Int32?
+        public let path: String?
+        public init(message: String, code: Int32? = nil, path: String? = nil) {
+            self.message = message
+            self.code = code
+            self.path = path
+        }
         public var errorDescription: String? { message }
     }
 
@@ -572,8 +579,9 @@ public enum SendPrep {
 /// 이름을 받은 그대로(한글 NFC 그대로) 디스크에 쓰는 얇은 POSIX 포장
 public enum POSIX {
     static func fail(_ what: String, _ path: String) -> SendPrep.Failure {
-        let reason = String(cString: strerror(errno))
-        return SendPrep.Failure(message: "\(what) 못했어요: \(SendPrep.display((path as NSString).lastPathComponent)) (\(reason))")
+        let code = errno
+        return SendPrep.Failure(message: "\(what) 못했어요: \(SendPrep.display((path as NSString).lastPathComponent)) (\(String(cString: strerror(code))))",
+                                code: code, path: path)
     }
 
     public static func mkdir(_ path: String) throws {

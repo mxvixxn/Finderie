@@ -13,7 +13,7 @@ public final class ConvertModel: ObservableObject {
         case ready([Convert.Item])
         case working([Convert.Item])
         case done(Convert.Outcome)
-        case failed(String, retry: [Convert.Item]?)
+        case failed(ToolFailure, retry: [Convert.Item]?)
     }
 
     let urls: [URL]
@@ -69,7 +69,7 @@ public final class ConvertModel: ObservableObject {
             await MainActor.run {
                 switch result {
                 case .success(let items): self.phase = .ready(items)
-                case .failure(let error): self.phase = .failed(error.localizedDescription, retry: nil)
+                case .failure(let error): self.phase = .failed(ToolFailure(error, hint: ToolFailure.checkFile), retry: nil)
                 }
             }
         }
@@ -99,7 +99,7 @@ public final class ConvertModel: ObservableObject {
             } catch ZipError.cancelled {
                 await MainActor.run { self.phase = .ready(items) }
             } catch {
-                await MainActor.run { self.phase = .failed(error.localizedDescription, retry: items) }
+                await MainActor.run { self.phase = .failed(ToolFailure(error), retry: items) }
             }
         }
     }
@@ -145,33 +145,21 @@ struct ConvertFlow: View {
         switch convert.phase {
         case .scanning:
             ToolHeader(title: convert.title, subtitle: "사진을 찾는 중…", isFolder: convert.isFolder) {}
-            ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 80).card()
+            LoadingCard()
         case .ready(let items):
             ConvertReportView(convert: convert, model: model, items: items)
         case .working(let items):
             ToolHeader(title: convert.title, subtitle: "바꾸는 중… \(Int(convert.fraction * 100))%", isFolder: convert.isFolder) {}
-            VStack(alignment: .leading, spacing: 10) {
-                ProgressBar(value: convert.fraction)
-                HStack {
-                    Text(convert.currentName.isEmpty ? "사진 \(items.count)장" : convert.currentName)
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Button("멈추기") { convert.stop() }.glassButton().controlSize(.small)
-                }
+            WorkingRows(value: convert.fraction, name: convert.currentName.isEmpty ? "사진 \(items.count)장" : convert.currentName) {
+                convert.stop()
             }
-            .padding(16)
-            .card()
+            .padding(14).card()
         case .done(let outcome):
             ConvertDoneCard(model: model, outcome: outcome, format: model.settings.convertFormat)
-        case .failed(let message, let retry):
-            Group { ToolFailureCard(title: "바꾸지 못했어요", message: message) {
-                Button("처음으로") { model.convert = nil }
-                if let retry {
-                    Button("다시 해 보기") { convert.phase = .ready(retry) }
-                } else {
-                    Button("다시 찾기") { convert.scan() }
-                }
-            } }
+        case .failed(let failure, let retry):
+            ToolFailureCard(title: "\(Fmt.quoted(convert.title)) 바꾸지 못했어요", failure: failure, close: { model.convert = nil },
+                            again: retry.map { list in (ToolFailureCard.choose, { convert.phase = .ready(list) }) }
+                                ?? (ToolFailureCard.retry, { convert.scan() }))
         }
     }
 }
@@ -203,7 +191,7 @@ struct ConvertReportView: View {
         ToolHeader(title: convert.title,
                    subtitle: items.isEmpty ? "바꿀 수 있는 사진이 없어요" : "사진 \(items.count)장 · \(Fmt.bytes(total))",
                    isFolder: convert.isFolder) {
-            IconButton(systemName: "xmark", label: "처음으로", filled: true) { model.convert = nil }
+            CloseButton { model.convert = nil }
         }
 
         if items.isEmpty {

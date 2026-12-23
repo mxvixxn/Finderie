@@ -101,7 +101,13 @@ public final class AppSettings: ObservableObject {
 /// 압축 또는 풀기 작업 하나. 화면의 카드 하나와 짝을 이룬다.
 @MainActor
 public final class Job: ObservableObject, Identifiable {
-    public enum Kind: Sendable { case compress, extract }
+    public enum Kind: Sendable {
+        case compress, extract
+
+        /// 다른 도구처럼 말한다: "용량을 줄였어요", "JPG로 바꿨어요"
+        var doneTitle: String { self == .compress ? "압축했어요" : "풀었어요" }
+        var workingTitle: String { self == .compress ? "압축하는 중…" : "푸는 중…" }
+    }
     public enum Phase: Sendable { case queued, running, done, failed }
 
     public struct Failure {
@@ -397,7 +403,9 @@ public final class AppModel: ObservableObject {
         guard let first = urls.first, audio?.isBusy != true else { return }
         let model = AudioModel(url: first)
         if urls.count > 1 {
-            model.phase = .failed("소리 파일은 한 번에 하나씩 자를 수 있어요", canRetry: false)
+            model.phase = .failed(ToolFailure(title: "한 번에 하나만 열 수 있어요",
+                                              reason: "소리 파일은 한 번에 하나씩 자를 수 있어요",
+                                              hint: "자를 파일 하나만 골라 다시 놓아 주세요."), canRetry: false)
             audio = model
             return
         }
@@ -556,11 +564,11 @@ public final class AppModel: ObservableObject {
                     let names = AppModel.encodingNote(r.encoding)
                     await MainActor.run {
                         job.resultURL = r.destination
-                        job.summary = "\(r.fileCount)개 파일 · \(Fmt.seconds(took))" + (names.isEmpty ? "" : " · \(names)")
+                        job.summary = "파일 \(r.fileCount)개 · \(Fmt.seconds(took))" + (names.isEmpty ? "" : " · \(names)")
                         job.phase = .done
                         job.fraction = 1
                     }
-                    await self?.finished(job, detail: "풀기 · \(r.fileCount)개 파일" + (names.isEmpty ? "" : " · \(names)"))
+                    await self?.finished(job, detail: "풀기 · 파일 \(r.fileCount)개" + (names.isEmpty ? "" : " · \(names)"))
                 }
             } catch {
                 await self?.failed(job, error: error)
@@ -596,7 +604,7 @@ public final class AppModel: ObservableObject {
         guard !watching else { return }
         switch job.phase {
         case .done:
-            Notifier.post(title: job.kind == .compress ? "압축 완료" : "풀기 완료",
+            Notifier.post(title: job.kind.doneTitle,
                           body: "\(job.resultURL?.lastPathComponent ?? job.displayName) · \(job.summary)")
         case .failed:
             let f = job.failure
@@ -716,12 +724,12 @@ public final class AppModel: ObservableObject {
     static func failure(for error: Error, job: Job) -> Job.Failure {
         let name = job.displayName
         let extracting = job.kind == .extract
-        let title = extracting ? "\(Fmt.quoted(name)) 풀 수 없어요" : "\(Fmt.quoted(name)) 압축할 수 없어요"
+        let title = extracting ? "\(Fmt.quoted(name)) 풀지 못했어요" : "\(Fmt.quoted(name)) 압축하지 못했어요"
         let cleanup = extracting ? "반쯤 풀린 파일은 남기지 않고 정리했어요." : "만들던 압축 파일은 남기지 않고 지웠어요."
         let redownload = "다운로드가 중간에 끊겼을 수 있어요. 파일을 다시 받은 뒤 풀어 보세요."
 
         guard let zipError = error as? ZipError else {
-            if let (code, path) = posixCode(of: error) {
+            if let (code, path) = FileProblem.posixCode(of: error) {
                 return fileProblem(code: code, path: path, writing: nil, job: job, title: title, cleanup: cleanup)
             }
             return Job.Failure(title: title, reason: error.localizedDescription,
@@ -729,11 +737,11 @@ public final class AppModel: ObservableObject {
         }
         switch zipError {
         case .checksumMismatch(let entry):
-            return Job.Failure(title: title, reason: "데이터가 손상됐어요. \(Fmt.quoted(fileName(entry), particle: false))의 내용이 원래와 달라요(CRC 불일치).",
+            return Job.Failure(title: title, reason: "데이터가 손상됐어요. \(Fmt.quoted(FileProblem.fileName(entry), particle: false))의 내용이 원래와 달라요(CRC 불일치).",
                                hint: redownload, cleanupNote: cleanup, location: entry)
         case .corrupt(let why) where why.hasPrefix("압축 데이터 오류: "):
             let entry = String(why.dropFirst("압축 데이터 오류: ".count))
-            return Job.Failure(title: title, reason: "데이터가 손상됐어요. \(Fmt.quoted(fileName(entry), particle: false))의 압축 데이터가 깨져 있어요.",
+            return Job.Failure(title: title, reason: "데이터가 손상됐어요. \(Fmt.quoted(FileProblem.fileName(entry), particle: false))의 압축 데이터가 깨져 있어요.",
                                hint: redownload, cleanupNote: cleanup, location: entry)
         case .corrupt(let why):
             return Job.Failure(title: title, reason: "압축 파일이 손상됐거나 지원하지 않는 형식이에요. (\(why))",
@@ -774,7 +782,7 @@ public final class AppModel: ObservableObject {
             return fileProblem(code: code, path: path, writing: writing, job: job, title: title, cleanup: cleanup)
         case .cannotRead(let path):
             return Job.Failure(title: title,
-                               reason: "\(Fmt.quoted(fileName(path))) 끝까지 읽지 못했어요.",
+                               reason: "\(Fmt.quoted(FileProblem.fileName(path))) 끝까지 읽지 못했어요.",
                                hint: "작업하는 동안 파일이 바뀌거나 옮겨졌을 수 있어요. 파일이 그대로 있는지 확인하고 다시 시도해 보세요.",
                                cleanupNote: cleanup, location: path)
         case .nothingToCompress:
@@ -789,85 +797,13 @@ public final class AppModel: ObservableObject {
         }
     }
 
-    /// 시스템 오류 번호(errno)별 설명. writing이 nil이면 읽기인지 쓰기인지 모른다.
+    /// 시스템 오류로 막힌 압축 · 풀기의 설명
     private static func fileProblem(code: Int32, path: String?, writing: Bool?, job: Job,
                                     title: String, cleanup: String) -> Job.Failure {
-        let n = path.map(fileName) ?? "파일"
-        let obj = Fmt.quoted(n), subj = Fmt.subject(n)
-        let folder = path.map { Fmt.quoted(fileName(($0 as NSString).deletingLastPathComponent), particle: false) } ?? "그 폴더"
-        let pickElsewhere = job.kind == .extract
+        let problem = FileProblem(code: code, path: path, writing: writing, elsewhere: job.kind == .extract
             ? "설정에서 다른 풀 위치를 고르거나, ⌥ 키를 누른 채 ZIP을 창에 놓아 풀 위치를 골라 보세요."
-            : "⌥ 키를 누른 채 파일을 창에 놓아 다른 저장 위치를 골라 보세요."
-        func make(_ reason: String, _ hint: String, retryable: Bool = true) -> Job.Failure {
-            Job.Failure(title: title, reason: reason, hint: hint, cleanupNote: cleanup, retryable: retryable, location: path)
-        }
-        switch code {
-        case ENOSPC, EDQUOT:
-            var reason = "저장 공간이 부족해요."
-            if let path, let free = freeSpace(near: path) { reason += " 남은 공간은 \(Fmt.bytes(free))이에요." }
-            return make(reason, "필요 없는 파일을 지워 공간을 만들거나, 다른 디스크에 저장해 보세요. " + pickElsewhere)
-        case EACCES, EPERM:
-            if writing == false {
-                return make("\(obj) 읽을 권한이 없어요.",
-                            "Finder에서 정보 가져오기(⌘I)로 권한을 확인하거나, 시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 Finderie를 허용해 주세요.")
-            }
-            return make("\(folder) 폴더에 쓸 권한이 없어요.",
-                        "시스템 설정 → 개인정보 보호 및 보안 → 파일 및 폴더에서 Finderie를 허용하거나, " + pickElsewhere)
-        case ENOENT, ENOTDIR:
-            return make("\(obj) 찾을 수 없어요. 작업하는 동안 옮겨지거나 지워졌을 수 있어요.",
-                        "파일이 그 자리에 그대로 있는지 확인하고 다시 시도해 보세요.")
-        case EROFS:
-            return make("읽기 전용 디스크라서 쓸 수 없어요.", pickElsewhere)
-        case EFBIG:
-            return make("\(subj) 이 디스크에 담을 수 있는 크기를 넘어요.",
-                        "FAT32(MS-DOS) 형식의 USB 같은 디스크에는 4GB가 넘는 파일을 둘 수 없어요. " + pickElsewhere)
-        case ENAMETOOLONG:
-            return make("파일 이름이나 경로가 너무 길어요.", "폴더 깊이가 얕은 곳(예: 다운로드 폴더)에서 다시 해 보세요.")
-        case EEXIST:
-            return make("\(subj) 이미 있어서 만들 수 없어요.", "같은 이름의 파일을 옮기거나 이름을 바꾼 뒤 다시 시도해 보세요.")
-        case EMFILE, ENFILE:
-            return make("동시에 열린 파일이 너무 많아요.", "다른 앱을 몇 개 닫고 다시 시도해 보세요.")
-        case EIO, ENXIO, ENODEV, ETIMEDOUT, ENETDOWN, ENETUNREACH, EHOSTDOWN, ENOTCONN, ESTALE:
-            return make("디스크를 \(writing == false ? "읽다가" : "읽고 쓰다가") 오류가 났어요.",
-                        "외장·네트워크 드라이브라면 연결이 끊기지 않았는지 확인하고 다시 시도해 보세요.")
-        default:
-            return make("\(String(cString: strerror(code))) (오류 \(code))", "잠시 후 다시 시도해 보세요.")
-        }
-    }
-
-    /// Foundation 오류에서 POSIX 오류 번호와 경로를 꺼낸다.
-    private static func posixCode(of error: Error) -> (Int32, String?)? {
-        let ns = error as NSError
-        let path = (ns.userInfo[NSFilePathErrorKey] as? String) ?? (ns.userInfo[NSURLErrorKey] as? URL)?.path
-        if ns.domain == NSPOSIXErrorDomain { return (Int32(ns.code), path) }
-        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSPOSIXErrorDomain {
-            return (Int32(underlying.code), path)
-        }
-        guard ns.domain == NSCocoaErrorDomain else { return nil }
-        switch ns.code {
-        case NSFileWriteOutOfSpaceError: return (ENOSPC, path)
-        case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return (EACCES, path)
-        case NSFileNoSuchFileError, NSFileReadNoSuchFileError: return (ENOENT, path)
-        case NSFileWriteVolumeReadOnlyError: return (EROFS, path)
-        case NSFileWriteFileExistsError: return (EEXIST, path)
-        case NSFileReadTooLargeError: return (EFBIG, path)
-        default: return nil
-        }
-    }
-
-    private static func fileName(_ path: String) -> String {
-        let n = (path as NSString).lastPathComponent
-        return n.isEmpty ? path : n
-    }
-
-    private static func freeSpace(near path: String) -> UInt64? {
-        var url = URL(fileURLWithPath: path)
-        while !FileManager.default.fileExists(atPath: url.path) && url.pathComponents.count > 1 {
-            url.deleteLastPathComponent()
-        }
-        guard let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-              let free = v.volumeAvailableCapacityForImportantUsage else { return nil }
-        return UInt64(max(free, 0))
+            : "압축 옵션에서 다른 저장 위치를 고르거나, ⌥ 키를 누른 채 파일을 창에 놓아 보세요.")
+        return Job.Failure(title: title, reason: problem.reason, hint: problem.hint, cleanupNote: cleanup, location: path)
     }
 
     private static func methodName(_ m: UInt16) -> String {
