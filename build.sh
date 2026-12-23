@@ -18,7 +18,9 @@ codesign --force --sign - "$APP/Contents/MacOS/7zz"
 
 # 아이콘: Icon Composer로 만든 Icon/AppIcon.icon을 컴파일한다.
 # macOS 26은 Assets.car의 Liquid Glass 아이콘을, 그 이전 macOS는 AppIcon.icns를 쓴다.
-xcrun actool Icon/AppIcon.icon --compile "$APP/Contents/Resources" \
+# 경로는 절대 경로로 준다: 이미 떠 있는 ibtoold가 일을 맡으면 상대 경로를 그 프로세스가 켜진 폴더에서 찾아서,
+# worktree에서 만들 때 다른 폴더의 Finderie.app을 덮어쓴다.
+xcrun actool "$PWD/Icon/AppIcon.icon" --compile "$PWD/$APP/Contents/Resources" \
   --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon \
   --output-partial-info-plist "$(mktemp -d)/partial.plist" >/dev/null
 
