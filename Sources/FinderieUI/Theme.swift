@@ -92,13 +92,12 @@ extension View {
         }
     }
 
-    /// 떠 있는 유리판(사이드바, 아래 알약). 가장자리의 밝은 테두리와 옅은 그림자로 판이 바탕과 구분되게 한다.
-    /// clear는 가장 투명한 유리. 글자가 지나가는 자리(아래 알약)는 겹쳐 읽히지 않게 조금 뿌연 유리를 쓴다.
+    /// 내용 위에 떠 있는 유리판(아래 알약). 밑으로 글자가 지나가므로 밝은 테두리와 옅은 그림자로 구분되게 한다.
     @ViewBuilder
-    func glassPane(in shape: some Shape, clear: Bool = true) -> some View {
+    func glassPane(in shape: some Shape) -> some View {
         Group {
             if #available(macOS 26, *) {
-                glassEffect(clear ? .clear : .regular, in: shape)
+                glassEffect(.regular, in: shape)
             } else {
                 background(.regularMaterial, in: shape)
             }

@@ -70,7 +70,7 @@ struct StatusPillView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: Self.height)
-        .glassPane(in: Capsule(), clear: false)
+        .glassPane(in: Capsule())
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -263,6 +263,35 @@ extension View {
 }
 
 extension View {
+    /// 툴바의 바탕과 구분선을 없애 창 전체가 한 판으로 보이게 한다 (macOS 26).
+    /// 바탕이 없으면 스크롤한 내용이 제목 · 설정 버튼과 겹치므로 `fadeUnderToolbar`와 함께 쓴다.
+    @ViewBuilder
+    func seamlessToolbar() -> some View {
+        if #available(macOS 26, *) {
+            toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        } else {
+            self
+        }
+    }
+
+    /// 스크롤한 내용이 툴바 자리로 올라가면 서서히 사라지게 한다. 툴바 밑까지 넓힌 스크롤 칸에 쓴다.
+    @ViewBuilder
+    func fadeUnderToolbar(height: CGFloat) -> some View {
+        if #available(macOS 26, *) {
+            mask {
+                VStack(spacing: 0) {
+                    LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: .black, location: 1)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: height + 8)
+                    Color.black
+                }
+                .ignoresSafeArea(.container, edges: .bottom) // 아래 알약 밑으로 지나가는 내용은 가리지 않는다
+            }
+        } else {
+            self
+        }
+    }
+
     /// 툴바와 아래 알약 자리에서 밑으로 지나가는 내용을 흐리게 해 글자가 겹쳐 보이지 않게 한다 (macOS 26).
     @ViewBuilder
     func scrollEdges() -> some View {
