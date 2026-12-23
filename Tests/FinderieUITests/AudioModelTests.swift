@@ -75,7 +75,7 @@ final class AudioModelTests: XCTestCase {
         let m = await opened(AudioFixture.mp3(frames: 100), "a.mp3")
         m.output = .wav
         _ = try await saved(m)
-        XCTAssertEqual(m.historyItem?.detail, "소리 변환 · WAV")
+        XCTAssertEqual(m.historyItem?.detail, "오디오 편집 · WAV")
         m.reopen()
         m.setEnd(1.0)
         _ = try await saved(m)

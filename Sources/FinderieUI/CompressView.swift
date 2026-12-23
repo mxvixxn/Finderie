@@ -59,21 +59,21 @@ struct CompressConfirmView: View {
                 }
                 .help(settings.nameEncoding.detail)
             }
-            Divider().padding(.leading, 14)
+            Divider().padding(.leading, Theme.cardInset)
             OptionRow(title: "속도") {
                 Picker("속도", selection: $settings.level) {
                     ForEach(CompressionLevel.allCases) { Text($0.title).tag($0) }
                 }
                 .help("빠르게는 크기가 조금 크고, 최대 압축은 조금 느려요")
             }
-            Divider().padding(.leading, 14)
+            Divider().padding(.leading, Theme.cardInset)
             OptionRow(title: "Mac 숨김 파일 빼기") {
                 Toggle("Mac 숨김 파일 빼기", isOn: $settings.excludeMacFiles)
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .help(".DS_Store, ._파일, __MACOSX처럼 Windows에서 쓸모없는 파일을 빼요")
             }
-            Divider().padding(.leading, 14)
+            Divider().padding(.leading, Theme.cardInset)
             OptionRow(title: "저장 위치") {
                 Button("\(FileProblem.fileName(draft.output.deletingLastPathComponent().path))…") {
                     if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.output = picked }

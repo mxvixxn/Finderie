@@ -11,8 +11,8 @@ struct AudioScreen: View {
             if let audio = model.audio {
                 AudioFlow(audio: audio, model: model)
             } else {
-                ToolDropWell(model: model, targetedSymbol: "waveform", targetedTitle: "놓으면 소리를 열어요",
-                             title: "자르거나 바꿀 소리를 놓으세요") {
+                ToolDropWell(model: model, targetedSymbol: "waveform", targetedTitle: "놓으면 오디오를 열어요",
+                             title: "자르거나 바꿀 오디오를 놓으세요") {
                     AudioGlyph(size: 64)
                 }
             }
@@ -42,7 +42,7 @@ struct AudioFlow: View {
             }
         case .saving:
             ToolHeader(title: audio.title, subtitle: "저장하는 중… \(Int(audio.fraction * 100))%", isFolder: false) {}
-            WorkingRows(value: audio.fraction, name: "\(audio.output.title)로 저장해요") { audio.stop() }.padding(14).card()
+            WorkingRows(value: audio.fraction, name: "\(audio.output.title)로 저장해요") { audio.stop() }.padding(Theme.cardInset).card()
         case .done(let saved):
             AudioDoneCard(audio: audio, model: model, saved: saved)
         case .failed(let failure, let canRetry):
@@ -82,7 +82,7 @@ struct AudioEditor: View {
                 Text("0.5초보다 짧아서 자를 수 없어요").font(.callout).foregroundStyle(.secondary)
             }
         }
-        .padding(14)
+        .padding(Theme.cardInset)
         .card()
 
         VStack(alignment: .leading, spacing: 10) {
@@ -101,8 +101,8 @@ struct AudioEditor: View {
                 .help("고른 구간을 처음부터 들어요 (스페이스)")
                 Spacer(minLength: 4)
                 if clip.format == .mp3 {
-                    Text("형식").font(.callout).foregroundStyle(.secondary)
-                    Picker("형식", selection: $audio.output) {
+                    Text("포맷").font(.callout).foregroundStyle(.secondary)
+                    Picker("포맷", selection: $audio.output) {
                         ForEach(AudioFormat.allCases) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)

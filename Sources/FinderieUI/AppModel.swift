@@ -343,7 +343,7 @@ public final class AppModel: ObservableObject {
         switch settings.tab {
         case .prep: message = "Windows와 공유할 파일이나 폴더를 고르세요"
         case .shrink: message = "용량을 줄일 파일이나 폴더를 고르세요"
-        case .convert: message = "형식을 바꿀 사진이나 폴더를 고르세요"
+        case .convert: message = "포맷을 바꿀 사진이나 폴더를 고르세요"
         case .audio: message = "자르거나 바꿀 mp3나 wav 파일을 고르세요"
         case .zip: message = "ZIP을 고르면 풀고, 다른 파일이나 폴더를 고르면 압축해요"
         case .history: return
@@ -391,7 +391,7 @@ public final class AppModel: ObservableObject {
         model.scan()
     }
 
-    /// Finder 우클릭 → "소리 자르기 · 바꾸기"
+    /// Finder 우클릭 → "오디오 편집"
     public func audioNow(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
         settings.tab = .audio
@@ -404,7 +404,7 @@ public final class AppModel: ObservableObject {
         let model = AudioModel(url: first)
         if urls.count > 1 {
             model.phase = .failed(ToolFailure(title: "한 번에 하나만 열 수 있어요",
-                                              reason: "소리 파일은 한 번에 하나씩 자를 수 있어요",
+                                              reason: "오디오 파일은 한 번에 하나씩 자를 수 있어요",
                                               hint: "자를 파일 하나만 골라 다시 놓아 주세요."), canRetry: false)
             audio = model
             return

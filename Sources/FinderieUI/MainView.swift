@@ -78,7 +78,7 @@ public struct ToolDetail: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: Theme.cardSpacing) {
             if settings.tab == .history {
                 HistoryScreen(model: model)
             } else if settings.tab == .prep {
@@ -165,7 +165,7 @@ struct DropWell: View {
         .frame(maxWidth: .infinity)
         // 처음 놓는 칸은 남는 높이를 채운다. 작업 카드와 같이 나오는 작은 칸은 그대로.
         .frame(minHeight: size == .large ? 232 : 64, maxHeight: size == .large ? .infinity : 64)
-        .glassSurface(in: RoundedRectangle(cornerRadius: size == .compact ? 14 : 16, style: .continuous),
+        .glassSurface(in: RoundedRectangle(cornerRadius: size == .large ? Theme.panelRadius : Theme.cardRadius, style: .continuous),
                     tint: targeted ? Theme.accent.opacity(0.35) : nil, interactive: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("파일을 놓는 곳")

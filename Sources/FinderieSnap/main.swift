@@ -266,8 +266,8 @@ MainActor.assumeIsolated {
                                path: work.path, minutesAgo: 2)
     SnapshotSupport.addHistory(h1, name: "회의 녹음 (자름).wav", tool: "audio", detail: "오디오 편집 · 13.0초",
                                path: work.path, minutesAgo: 1)
-    SnapshotSupport.addHistory(h1, name: "형식 바꾼 사진", tool: "convert", detail: "사진 포맷 변경 · JPG 12장",
-                               path: "/없는 경로/형식 바꾼 사진", minutesAgo: 45)
+    SnapshotSupport.addHistory(h1, name: "포맷 바꾼 사진", tool: "convert", detail: "사진 포맷 변경 · JPG 12장",
+                               path: "/없는 경로/포맷 바꾼 사진", minutesAgo: 45)
     SnapshotSupport.addHistory(h1, name: "여행 사진 2025.zip", tool: "compress", detail: "압축 · 1.4 GB",
                                path: work.path, minutesAgo: 60 * 26)
     SnapshotSupport.show(h1, tab: .history)

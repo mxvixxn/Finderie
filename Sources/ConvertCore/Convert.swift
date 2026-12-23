@@ -8,7 +8,7 @@ import ZipCore
 /// 사진 형식 바꾸기: JPG · PNG · HEIC · WebP · AVIF · TIFF 사이, 그리고 SVG를 그림으로.
 ///
 /// 1. scan으로 바꿀 수 있는 사진을 찾는다 (폴더 안까지).
-/// 2. apply로 "형식 바꾼 사진" 폴더에 새 파일을 만든다. 원본은 건드리지 않는다.
+/// 2. apply로 "포맷 바꾼 사진" 폴더에 새 파일을 만든다. 원본은 건드리지 않는다.
 ///
 /// macOS는 WebP를 읽기만 하므로, WebP로 저장할 때는 함께 넣은 libwebp를 쓴다.
 /// 새 파일은 영문 임시 이름으로 만든 뒤 POSIX로 옮긴다 (ImageIO는 한글 경로를 자모로 풀어 쓴다).
@@ -115,7 +115,7 @@ public enum Convert {
                              progress: Progress? = nil, cancel: CancelToken? = nil) throws -> Outcome {
         var outcome = Outcome()
         guard let first = roots.first else { return outcome }
-        let folder = free(first.deletingLastPathComponent().path + "/형식 바꾼 사진")
+        let folder = free(first.deletingLastPathComponent().path + "/포맷 바꾼 사진")
         try POSIX.mkdir(folder)
         outcome.folder = URL(fileURLWithPath: folder)
 

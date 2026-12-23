@@ -162,7 +162,7 @@ extension ConvertModel {
         case .scanning: return [.init("상태", "사진을 찾는 중…")]
         case .ready(let list):
             guard !list.isEmpty else { return [.init("사진", "0장")] }
-            return summary(list) + [.init("바꿀 형식", settings.convertFormat.title, accent: true)]
+            return summary(list) + [.init("바꿀 포맷", settings.convertFormat.title, accent: true)]
         case .working(let list): return summary(list) + [.progress(fraction)]
         case .done(let outcome): return [.init("사진", "\(outcome.made + outcome.same)장"), .done]
         case .failed: return [.failed]

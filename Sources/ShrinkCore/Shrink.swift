@@ -411,7 +411,7 @@ public enum Shrink {
             return (track, try await asset.load(.duration).seconds, try await asset.load(.metadata),
                     asbd.mSampleRate, Int(asbd.mChannelsPerFrame))
         }) ?? nil else {
-            throw SendPrep.Failure(message: "소리를 읽지 못했어요")
+            throw SendPrep.Failure(message: "오디오를 읽지 못했어요")
         }
         let outRate = rate > 48_000 ? 48_000 : (rate >= 44_100 ? rate : 44_100)
         let outChannels = min(max(channels, 1), 2)
@@ -444,7 +444,7 @@ public enum Shrink {
         input.expectsMediaDataInRealTime = false
         writer.add(input)
         guard reader.startReading(), writer.startWriting() else {
-            throw SendPrep.Failure(message: "소리를 인코딩하지 못했어요")
+            throw SendPrep.Failure(message: "오디오를 인코딩하지 못했어요")
         }
         writer.startSession(atSourceTime: .zero)
         while true {
@@ -463,7 +463,7 @@ public enum Shrink {
         writer.finishWriting { done.signal() }
         done.wait()
         guard reader.status == .completed, writer.status == .completed else {
-            throw SendPrep.Failure(message: writer.error?.localizedDescription ?? reader.error?.localizedDescription ?? "소리를 인코딩하지 못했어요")
+            throw SendPrep.Failure(message: writer.error?.localizedDescription ?? reader.error?.localizedDescription ?? "오디오를 인코딩하지 못했어요")
         }
     }
 

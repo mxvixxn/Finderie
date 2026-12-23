@@ -205,7 +205,7 @@ public final class AudioModel: ObservableObject {
         guard case .done(let saved) = phase else { return nil }
         let detail: String
         if !saved.cut {
-            detail = "소리 변환 · \(saved.output.title)"
+            detail = "오디오 편집 · \(saved.output.title)"
         } else if saved.output == clip?.format {
             detail = "오디오 편집 · \(Fmt.clipLength(saved.length))"
         } else {

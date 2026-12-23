@@ -30,7 +30,7 @@ struct ToolFailure: Equatable {
         switch error {
         case let e as AudioError:
             switch e {
-            case .notAudio: self.hint = "다른 형식이면 mp3나 wav로 바꾼 뒤 열어 보세요."
+            case .notAudio: self.hint = "다른 포맷이면 mp3나 wav로 바꾼 뒤 열어 보세요."
             case .unreadableMP3: self.hint = "파일이 손상됐을 수 있어요. 다시 받거나 다른 앱에서 mp3로 다시 저장해 보세요."
             case .unsupportedWAV: self.hint = "다른 앱에서 PCM 방식 wav나 mp3로 다시 저장한 뒤 열어 보세요."
             }
