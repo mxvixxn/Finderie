@@ -31,7 +31,7 @@ struct ToolDropWell<Glyph: View>: View {
         }
         .frame(maxWidth: .infinity)
         .frame(minHeight: 232, maxHeight: .infinity) // 남는 높이를 채운다
-        .glassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous),
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous),
                     tint: targeted ? Theme.accent.opacity(0.35) : nil, interactive: true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("파일을 놓는 곳")
@@ -123,7 +123,7 @@ struct OptionRow<Control: View>: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body)
                 if let note {
                     Text(note).font(.subheadline).foregroundStyle(warns ? AnyShapeStyle(Theme.warning) : AnyShapeStyle(.secondary))
@@ -135,9 +135,20 @@ struct OptionRow<Control: View>: View {
                 .labelsHidden()
                 .fixedSize()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Theme.cardInset)
         .padding(.vertical, 6)
         .frame(minHeight: 44)
+    }
+}
+
+/// 보여 줄 것이 없을 때. 잘못된 것도 끝난 것도 아니라서 초록 체크나 경고 대신 도구 아이콘을 흐리게 쓴다.
+struct EmptyCard: View {
+    let symbol: String
+    let title: String
+    let text: String
+
+    var body: some View {
+        ResultCard(symbol: symbol, tint: .secondary, title: title) { Text(text) }
     }
 }
 
@@ -272,8 +283,8 @@ struct ResultCard<Details: View, Content: View>: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         // 닫기 버튼 자리만큼 양쪽을 띄워서 가운데가 한쪽으로 밀리지 않게
-        .padding(.horizontal, close == nil ? 16 : 40)
-        .padding(.vertical, 16)
+        .padding(.horizontal, close == nil ? Theme.cardInset : 40)
+        .padding(.vertical, Theme.cardInset)
         .overlay(alignment: .topTrailing) {
             if let close {
                 IconButton(systemName: "xmark", label: close.label, filled: true, action: close.action)

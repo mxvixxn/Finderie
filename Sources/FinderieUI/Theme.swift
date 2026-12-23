@@ -19,6 +19,15 @@ enum Theme {
     /// 카드 테두리
     static let hairline = Color.primary.opacity(0.08)
 
+    /// 모서리: 화면을 채우는 판(사이드바, 놓는 칸)과 그 안에 놓이는 카드
+    static let panelRadius: CGFloat = 18
+    static let cardRadius: CGFloat = 12
+    /// 카드 안쪽 여백
+    static let cardInset: CGFloat = 14
+    /// 카드와 카드 사이. 같은 묶음(작업 목록 등)의 카드와 묶음 제목은 groupSpacing만큼 띄운다
+    static let cardSpacing: CGFloat = 16
+    static let groupSpacing: CGFloat = 10
+
     private typealias RGB = (Int, Int, Int)
 
     private static func adaptive(light: RGB, dark: RGB) -> Color {
@@ -67,7 +76,7 @@ struct ZipperGlyph: View {
 /// 카드 모양. macOS 26부터는 Liquid Glass, 그 이전에는 바탕 + 얇은 테두리.
 /// border를 주면(경고 카드 등) 유리 위에도 그 색 테두리를 그린다.
 struct CardBackground: ViewModifier {
-    var radius: CGFloat = 12
+    var radius: CGFloat = Theme.cardRadius
     var border: Color? = nil
 
     func body(content: Content) -> some View {
@@ -85,7 +94,7 @@ struct CardBackground: ViewModifier {
 }
 
 extension View {
-    func card(radius: CGFloat = 12, border: Color? = nil) -> some View {
+    func card(radius: CGFloat = Theme.cardRadius, border: Color? = nil) -> some View {
         modifier(CardBackground(radius: radius, border: border))
     }
 }
@@ -105,21 +114,9 @@ extension View {
         }
     }
 
-    /// 내용 위에 떠 있는 유리판(아래 알약). 밑으로 글자가 지나가므로 밝은 테두리와 옅은 그림자로 구분되게 한다.
-    @ViewBuilder
+    /// 내용 위에 떠 있는 유리판(아래 알약). 가장자리는 사이드바와 같은 유리이고, 밑으로 내용이 지나가므로 옅은 그림자를 더한다.
     func glassPane(in shape: some Shape) -> some View {
-        Group {
-            if #available(macOS 26, *) {
-                glassEffect(.regular, in: shape)
-            } else {
-                background(.regularMaterial, in: shape)
-            }
-        }
-        .overlay {
-            shape.stroke(Color.white.opacity(0.55), lineWidth: 1).blendMode(.plusLighter)
-            shape.stroke(Color.primary.opacity(0.10), lineWidth: 0.5)
-        }
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+        glassSurface(in: shape).shadow(color: .black.opacity(0.12), radius: 10, y: 3)
     }
 
     /// 유리 단추. prominent는 강조색이 채워진 주 단추. 크기와 상관없이 모두 알약 모양이다 (macOS 26).

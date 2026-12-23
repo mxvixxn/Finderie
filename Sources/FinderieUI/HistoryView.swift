@@ -9,31 +9,22 @@ struct HistoryScreen: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if model.history.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: AppTab.history.symbol)
-                        .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                    Text("아직 기록이 없어요").font(.callout).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, minHeight: 160)
-                .card()
-            } else {
+        if model.history.isEmpty {
+            EmptyCard(symbol: AppTab.history.symbol, title: "아직 기록이 없어요", text: "도구로 만든 결과가 여기에 모여요")
+        } else {
+            VStack(alignment: .leading, spacing: Theme.groupSpacing) {
                 HStack {
-                    Text("최근 \(model.history.count)개").font(.callout).foregroundStyle(.secondary)
+                    Text("최근 작업 · \(model.history.count)개").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                     Spacer()
                     Button("기록 지우기") { model.clearHistory() }
                         .buttonStyle(.link)
                         .font(.callout)
                 }
-                Group {
-                    VStack(spacing: 0) {
-                        ForEach(Array(model.history.enumerated()), id: \.element.id) { i, item in
-                            if i > 0 { Divider().padding(.leading, 48) }
-                            HistoryRow(item: item, model: model)
-                        }
+                .padding(.horizontal, 2)
+                VStack(spacing: 0) {
+                    ForEach(Array(model.history.enumerated()), id: \.element.id) { i, item in
+                        if i > 0 { Divider().padding(.leading, 50) }
+                        HistoryRow(item: item, model: model)
                     }
                 }
                 .card()
@@ -66,7 +57,7 @@ struct HistoryRow: View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.body.weight(.medium))
-                .foregroundStyle(item.kind == .compress ? Theme.accent : .secondary)
+                .foregroundStyle(.secondary)
                 .frame(width: 24, height: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -80,8 +71,8 @@ struct HistoryRow: View {
             .disabled(!exists)
             .opacity(exists ? 1 : 0.35)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
+        .padding(.leading, Theme.cardInset)
+        .padding(.trailing, 10)
         .frame(height: 52)
     }
 }

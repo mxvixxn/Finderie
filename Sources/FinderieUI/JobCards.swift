@@ -9,7 +9,7 @@ struct ActiveSection: View {
     let jobs: [Job]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Theme.groupSpacing) {
             HStack {
                 Text("진행 중 · \(jobs.count)개").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
@@ -47,7 +47,7 @@ struct JobProgressCard: View {
                 }
             }
         }
-        .padding(14)
+        .padding(Theme.cardInset)
         .card()
     }
 
@@ -84,7 +84,7 @@ struct FinishedSection: View {
     let jobs: [Job]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Theme.groupSpacing) {
             if jobs.count > 1 {
                 HStack {
                     Text("끝난 작업 · \(jobs.count)개").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
@@ -142,7 +142,7 @@ struct ResultChip: View {
                 }
             }
             .frame(width: 40, height: 40)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
             Text(url.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
             Image(systemName: "line.3.horizontal")
@@ -152,8 +152,8 @@ struct ResultChip: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
         .contentShape(Rectangle())
         .onDrag { NSItemProvider(contentsOf: url) ?? NSItemProvider() }
         .help("끌어서 다른 앱에 놓기")
@@ -226,7 +226,7 @@ struct CompactFinishedRow: View {
             }
             IconButton(systemName: "xmark", label: "카드 닫기", filled: true) { model.dismiss(job) }
         }
-        .padding(.leading, 14)
+        .padding(.leading, Theme.cardInset)
         .padding(.trailing, 10)
         .padding(.vertical, 11)
         .card()

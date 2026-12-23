@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 창 왼쪽에 떠 있는 유리 사이드바. 도구를 묶음별로 모아 둔다.
-/// 도구가 일하는 중에도 다른 도구로 옮길 수 있고, 일하는 도구 줄 끝에는 작은 진행 표시가 붙는다.
+/// 도구가 일하는 중에도 다른 도구로 옮길 수 있고, 일하는 도구는 아이콘 자리에 작은 진행 표시가 돈다.
 /// 바탕은 오른쪽 놓는 칸과 같은 유리다 (macOS 26부터 Liquid Glass, 그 이전은 반투명 재질. `glassSurface` 참고)
 public struct SidebarView: View {
     @ObservedObject var model: AppModel
@@ -42,13 +42,13 @@ public struct SidebarView: View {
             .padding(6)
         }
         .scrollIndicators(.never)
-        .glassSurface(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .glassSurface(in: RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
         .padding([.leading, .bottom], Self.inset)
         .padding(.top, Self.topInset)
     }
 }
 
-/// 사이드바 한 줄: 아이콘, 이름, 일하는 중이면 진행 표시. 고른 줄은 강조 색 알약으로 표시한다.
+/// 사이드바 한 줄: 아이콘(일하는 중이면 진행 표시), 이름. 고른 줄은 강조 색 알약으로 표시한다.
 struct SidebarRow: View {
     let tab: AppTab
     let busy: Bool
@@ -58,20 +58,23 @@ struct SidebarRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(selected ? Theme.accent : .secondary)
-                    .frame(width: 18)
-                    .accessibilityHidden(true)
+                Group { // 진행 표시를 줄 끝에 붙이면 긴 이름이 잘린다
+                    if busy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: tab.symbol)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(selected ? Theme.accent : .secondary)
+                    }
+                }
+                .frame(width: 18)
+                .accessibilityHidden(true)
                 Text(tab.title)
                     .font(.body.weight(selected ? .semibold : .regular))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.9)
                 Spacer(minLength: 4)
-                if busy {
-                    ProgressView().controlSize(.small)
-                }
             }
             .padding(.horizontal, 8)
             .frame(height: 30)

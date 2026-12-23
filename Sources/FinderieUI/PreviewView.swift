@@ -218,7 +218,7 @@ struct PreviewView: View {
                 .help(t.detail)
             }
             if preview.encrypted {
-                Divider().padding(.leading, 14)
+                Divider().padding(.leading, Theme.cardInset)
                 OptionRow(title: "암호", note: "암호가 걸린 ZIP이에요") {
                     SecureField("암호", text: $preview.password, prompt: Text("암호 입력"))
                         .textFieldStyle(.roundedBorder)
@@ -226,7 +226,7 @@ struct PreviewView: View {
                         .onSubmit { if !preview.password.isEmpty { model.extractFromPreview(preview) } }
                 }
             }
-            Divider().padding(.leading, 14)
+            Divider().padding(.leading, Theme.cardInset)
             OptionRow(title: "풀 위치") {
                 Menu(preview.destinationTitle) {
                     ForEach(ExtractDestination.allCases) { d in
@@ -253,7 +253,7 @@ struct PreviewView: View {
                 Text("외 \(preview.hiddenCount)개")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(.leading, 14)
+                    .padding(.leading, Theme.cardInset)
                     .frame(height: 28)
             }
         }
@@ -299,8 +299,8 @@ struct PreviewRowView: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
         }
-        .padding(.leading, 12 + CGFloat(row.depth) * 18)
-        .padding(.trailing, 12)
+        .padding(.leading, Theme.cardInset + CGFloat(row.depth) * 18)
+        .padding(.trailing, Theme.cardInset)
         .frame(height: 30)
         .accessibilityElement(children: .combine)
     }

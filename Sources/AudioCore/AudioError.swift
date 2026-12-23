@@ -13,7 +13,7 @@ public enum AudioError: LocalizedError, Equatable {
         switch self {
         case .notAudio: return "mp3나 wav 파일을 놓아 주세요"
         case .unreadableMP3: return "이 mp3는 읽을 수 없어요"
-        case .unsupportedWAV: return "이 wav 형식은 자를 수 없어요"
+        case .unsupportedWAV: return "이 wav 파일은 자를 수 없어요"
         }
     }
 }

@@ -233,7 +233,7 @@ struct PrepFlow: View {
         case .working:
             PrepHeader(prep: prep, model: model,
                        subtitle: "\(prep.zipping ? "ZIP으로 묶는 중…" : "고치는 중…") \(Int(prep.fraction * 100))%", closable: false)
-            WorkingRows(value: prep.fraction, name: prep.currentName) { prep.stop() }.padding(14).card()
+            WorkingRows(value: prep.fraction, name: prep.currentName) { prep.stop() }.padding(Theme.cardInset).card()
         case .done(let report, let outcome, let zip):
             PrepDoneCard(prep: prep, model: model, report: report, outcome: outcome, zip: zip)
         case .failed(let failure, let retry):
@@ -285,40 +285,34 @@ struct PrepReportView: View {
     var body: some View {
         PrepHeader(prep: prep, model: model, subtitle: summary)
 
-        // 창 높이가 허락하는 만큼 보여 주고, 넘치면 스크롤
-        Group {
-            VStack(spacing: 10) {
-                if fixes.isEmpty {
-                    allGood
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(fixes.enumerated()), id: \.element) { i, fix in
-                            if i > 0 { Divider().padding(.leading, 50) }
+        if fixes.isEmpty {
+            allGood
+        } else {
+            VStack(spacing: 0) {
+                ForEach(Array(fixes.enumerated()), id: \.element) { i, fix in
+                    if i > 0 { Divider().padding(.leading, 50) }
                     FixCard(fix: fix, issues: report.issues(for: fix), isOn: Binding(
                         get: { prep.enabled.contains(fix) },
                         set: { on in if on { prep.enabled.insert(fix) } else { prep.enabled.remove(fix) } }
                     ))
-                        }
-                    }
-                    .card()
-                }
-                if !report.warnings.isEmpty {
-                    WarningCard(issues: report.warnings)
-                }
-                Button {
-                    showsWindows = true
-                } label: {
-                    Label("Windows에서 어떻게 보일지 보기", systemImage: "macwindow")
-                }
-                .buttonStyle(.link)
-                .help("고친 뒤의 이름과 폴더를 Windows 탐색기 모양으로 보여 줘요")
-                .sheet(isPresented: $showsWindows) {
-                    WindowsPreviewSheet(report: report, fixes: chosen)
                 }
             }
-            .padding(.bottom, 2)
+            .card()
         }
-
+        if !report.warnings.isEmpty {
+            WarningCard(issues: report.warnings)
+        }
+        Button {
+            showsWindows = true
+        } label: {
+            Label("Windows에서 어떻게 보일지 보기", systemImage: "macwindow")
+        }
+        .buttonStyle(.link)
+        .frame(maxWidth: .infinity)
+        .help("고친 뒤의 이름과 폴더를 Windows 탐색기 모양으로 보여 줘요")
+        .sheet(isPresented: $showsWindows) {
+            WindowsPreviewSheet(report: report, fixes: chosen)
+        }
     }
 
     private var summary: String {
@@ -406,7 +400,7 @@ struct FixCard: View {
                     .foregroundStyle(isOn ? Theme.accent : .secondary)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(fix.title).font(.headline)
                     Text(fix.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -425,7 +419,7 @@ struct FixCard: View {
                 .opacity(isOn ? 1 : 0.5)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Theme.cardInset)
         .padding(.vertical, 12)
     }
 }
@@ -465,7 +459,7 @@ struct WarningCard: View {
                     .foregroundStyle(Theme.warning)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text("Windows에서 열리지 않을 수 있어요").font(.headline)
                     Text("자동으로 고칠 수 없어서 알려만 드려요").font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -480,10 +474,10 @@ struct WarningCard: View {
                         .buttonStyle(.link).font(.callout)
                 }
             }
-            .padding(.leading, 42)
+            .padding(.leading, 36) // 위 줄의 제목과 맞춘다
         }
-        .padding(14)
-        .card(radius: 12, border: Theme.warning.opacity(0.35))
+        .padding(Theme.cardInset)
+        .card(border: Theme.warning.opacity(0.35))
     }
 }
 

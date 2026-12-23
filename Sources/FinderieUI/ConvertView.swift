@@ -130,7 +130,7 @@ struct ConvertScreen: View {
             ConvertFlow(convert: convert, model: model)
         } else {
             ToolDropWell(model: model, targetedSymbol: "arrow.triangle.2.circlepath", targetedTitle: "놓으면 사진을 찾아요",
-                         title: "형식을 바꿀 사진을 놓으세요") {
+                         title: "포맷을 바꿀 사진을 놓으세요") {
                 ConvertGlyph(size: 64)
             }
         }
@@ -153,7 +153,7 @@ struct ConvertFlow: View {
             WorkingRows(value: convert.fraction, name: convert.currentName.isEmpty ? "사진 \(items.count)장" : convert.currentName) {
                 convert.stop()
             }
-            .padding(14).card()
+            .padding(Theme.cardInset).card()
         case .done(let outcome):
             ConvertDoneCard(model: model, outcome: outcome, format: model.settings.convertFormat)
         case .failed(let failure, let retry):
@@ -189,26 +189,24 @@ struct ConvertReportView: View {
     var body: some View {
         let total = items.reduce(UInt64(0)) { $0 + $1.size }
         ToolHeader(title: convert.title,
-                   subtitle: items.isEmpty ? "바꿀 수 있는 사진이 없어요" : "사진 \(items.count)장 · \(Fmt.bytes(total))",
+                   subtitle: items.isEmpty ? "사진 0장" : "사진 \(items.count)장 · \(Fmt.bytes(total))",
                    isFolder: convert.isFolder) {
             CloseButton { model.convert = nil }
         }
 
         if items.isEmpty {
-            Text("JPG, PNG, HEIC, WebP, AVIF, TIFF, GIF, BMP, SVG를 바꿀 수 있어요")
-                .font(.callout).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 60)
-                .card()
+            EmptyCard(symbol: AppTab.convert.symbol, title: "바꿀 사진이 없어요",
+                      text: "JPG, PNG, HEIC, WebP, AVIF, TIFF, GIF, BMP, SVG를 넣어 보세요")
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Picker("바꿀 형식", selection: $settings.convertFormat) {
+                Picker("바꿀 포맷", selection: $settings.convertFormat) {
                     ForEach(Convert.Format.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 Text(settings.convertFormat.caption).font(.callout).foregroundStyle(.secondary)
             }
-            .padding(14)
+            .padding(Theme.cardInset)
             .card()
 
             VStack(alignment: .leading, spacing: 8) {
@@ -232,7 +230,7 @@ struct ConvertReportView: View {
                     .frame(maxHeight: 180)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Theme.cardInset)
             .padding(.vertical, 12)
             .card()
 
@@ -254,7 +252,7 @@ struct ConvertActions: View {
             }
             .keyboardShortcut(.defaultAction)
             .glassButton(prominent: true)
-            .help("‘형식 바꾼 사진’ 폴더에 새로 만들어요. 원본은 그대로예요")
+            .help("‘포맷 바꾼 사진’ 폴더에 새로 만들어요. 원본은 그대로예요")
         }
     }
 }

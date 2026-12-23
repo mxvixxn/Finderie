@@ -110,7 +110,7 @@ public final class ShrinkModel: ObservableObject {
     private func confirmInPlace() -> Bool {
         let alert = NSAlert()
         alert.messageText = "원본을 줄인 파일로 바꿀까요?"
-        alert.informativeText = "원래 파일은 휴지통으로 옮겨요. 영상은 MP4, TIFF·BMP는 JPG, 무손실 소리는 M4A로 바뀌어요."
+        alert.informativeText = "원래 파일은 휴지통으로 옮겨요. 영상은 MP4, TIFF·BMP는 JPG, 무손실 오디오는 M4A로 바뀌어요."
         alert.addButton(withTitle: "원본 바꾸기")
         alert.addButton(withTitle: "취소")
         return alert.runModal() == .alertFirstButtonReturn
@@ -125,7 +125,7 @@ extension Shrink.Kind {
         case .photo: return "사진"
         case .video: return "영상"
         case .pdf: return "PDF"
-        case .audio: return "소리"
+        case .audio: return "오디오"
         }
     }
 
@@ -186,7 +186,7 @@ struct ShrinkFlow: View {
             ShrinkReportView(shrink: shrink, model: model, report: report)
         case .working:
             ToolHeader(title: shrink.title, subtitle: "줄이는 중… \(Int(shrink.fraction * 100))%", isFolder: isFolder) {}
-            WorkingRows(value: shrink.fraction, name: shrink.currentName) { shrink.stop() }.padding(14).card()
+            WorkingRows(value: shrink.fraction, name: shrink.currentName) { shrink.stop() }.padding(Theme.cardInset).card()
         case .done(_, let outcome):
             ShrinkDoneCard(model: model, outcome: outcome)
         case .failed(let failure, let retry):
@@ -225,9 +225,8 @@ struct ShrinkReportView: View {
         }
 
         if report.items.isEmpty {
-            ResultCard(symbol: "checkmark.circle.fill", tint: Theme.success, title: "줄일 파일이 없어요") {
-                Text("사진, 영상, PDF, 무손실 음원(WAV·FLAC·ALAC 등)을 넣어 보세요")
-            }
+            EmptyCard(symbol: AppTab.shrink.symbol, title: "줄일 파일이 없어요",
+                      text: "사진, 영상, PDF, 무손실 오디오(WAV·FLAC·ALAC 등)를 넣어 보세요")
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Picker("줄이는 정도", selection: $shrink.level) {
@@ -239,29 +238,27 @@ struct ShrinkReportView: View {
                 EstimateBar(before: report.totalBytes,
                             after: report.estimatedTotal(kinds: chosen, level: shrink.level, hevc: settings.shrinkHEVC))
                 if report.kinds.contains(.video) {
-                    Toggle("영상을 HEVC로 더 작게", isOn: $settings.shrinkHEVC)
-                        .toggleStyle(.checkbox)
-                        .font(.callout)
-                        .help("같은 화질에 약 40% 더 작아요. 오래된 Windows에서는 안 열릴 수 있어요")
+                    HStack {
+                        Text("영상을 HEVC로 더 작게").font(.callout)
+                        Spacer(minLength: 4)
+                        Toggle("영상을 HEVC로 더 작게", isOn: $settings.shrinkHEVC).toggleStyle(.switch).labelsHidden().controlSize(.small)
+                    }
+                    .help("같은 화질에 약 40% 더 작아요. 오래된 Windows에서는 안 열릴 수 있어요")
                 }
             }
-            .padding(14)
+            .padding(Theme.cardInset)
             .card()
 
-            Group {
-                VStack(spacing: 0) {
-                    ForEach(Array(report.kinds.enumerated()), id: \.element) { i, kind in
-                        if i > 0 { Divider().padding(.leading, 50) }
-                        KindCard(kind: kind, items: report.items(of: kind), level: shrink.level, hevc: settings.shrinkHEVC, isOn: Binding(
-                            get: { shrink.enabled.contains(kind) },
-                            set: { on in if on { shrink.enabled.insert(kind) } else { shrink.enabled.remove(kind) } }
-                        ))
-                    }
+            VStack(spacing: 0) {
+                ForEach(Array(report.kinds.enumerated()), id: \.element) { i, kind in
+                    if i > 0 { Divider().padding(.leading, 50) }
+                    KindCard(kind: kind, items: report.items(of: kind), level: shrink.level, hevc: settings.shrinkHEVC, isOn: Binding(
+                        get: { shrink.enabled.contains(kind) },
+                        set: { on in if on { shrink.enabled.insert(kind) } else { shrink.enabled.remove(kind) } }
+                    ))
                 }
-                .card()
-                .padding(.bottom, 2)
             }
-
+            .card()
         }
     }
 }
@@ -319,7 +316,7 @@ struct EstimateBar: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.09))
-                    Capsule().fill(Theme.sky).frame(width: max(6, geo.size.width * min(max(ratio, 0), 1)))
+                    Capsule().fill(Theme.accent).frame(width: max(6, geo.size.width * min(max(ratio, 0), 1)))
                 }
             }
             .frame(height: 6)
@@ -348,7 +345,7 @@ struct KindCard: View {
                     .foregroundStyle(isOn ? Theme.accent : .secondary)
                     .frame(width: 24, height: 24)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(kind.title).font(.headline)
                     Text("\(kind.how(level, hevc: hevc)) · 약 \(Fmt.bytes(after))").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -376,7 +373,7 @@ struct KindCard: View {
                 .opacity(isOn ? 1 : 0.5)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Theme.cardInset)
         .padding(.vertical, 12)
     }
 }
