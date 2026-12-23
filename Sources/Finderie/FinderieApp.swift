@@ -10,7 +10,7 @@ struct FinderieApp: App {
     var body: some Scene {
         Window("Finderie", id: "main") {
             MainView(model: appDelegate.model)
-                // SwiftUI는 finderie:// 주소를 대리자가 아니라 여기로만 보낸다
+                // SwiftUI는 finderie:// 주소와, 함께 연 파일 중 첫 파일을 대리자가 아니라 여기로 보낸다
                 .onOpenURL { appDelegate.handleLink($0) }
         }
         // 사용자가 늘리고 줄일 수 있다. 최소 크기는 MainView가 정한다.
@@ -29,6 +29,8 @@ struct FinderieApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     let model = AppModel()
     private lazy var services = ServiceProvider(model: model)
+    /// 한 번에 연 파일은 둘로 나뉘어 온다 (handleLink로 첫 파일, application(_:open:)으로 나머지)
+    private lazy var opened = OpenBatch { [model] in model.open($0) }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // 창이 만들어지기 전에: 고정 크기 시절에 기억한 창 크기를 한 번만 버린다
@@ -47,16 +49,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     /// Dock 아이콘이나 Finder의 '다음으로 열기'로 들어온 파일: 창에 놓은 것과 똑같이 처리한다.
+    /// 창이 있으면 SwiftUI가 첫 파일은 handleLink로 보내고, 여기에는 나머지만 온다 (하나만 열었으면 빈 목록).
     func application(_ application: NSApplication, open urls: [URL]) {
-        let files = urls.filter(\.isFileURL)
-        if !files.isEmpty { model.open(files) }
+        opened.add(urls.filter(\.isFileURL))
     }
 
-    /// 창이 받은 주소. SwiftUI는 창이 있으면 파일 열기도 여기로 보낸다.
+    /// 창이 받은 주소. SwiftUI는 창이 있으면 함께 연 파일 중 첫 파일도 여기로 보낸다.
     /// Finder 확장에서 온 finderie:// 주소는 FinderLink로 비밀 값을 확인한 뒤 처리한다.
     func handleLink(_ url: URL) {
         if url.isFileURL {
-            model.open([url])
+            opened.add([url])
             return
         }
         let action: FinderLink.Action
