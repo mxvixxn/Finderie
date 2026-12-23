@@ -226,7 +226,7 @@ struct ErrorCard: View {
                     Button("닫기") { model.dismiss(job) }
                         .glassButton()
                         .controlSize(.large)
-                    Button("풀기", action: unlock)
+                    Button(action: unlock) { ProminentLabel("풀기") }
                         .glassButton(prominent: true)
                         .tint(Theme.accent)
                         .controlSize(.large)
@@ -235,12 +235,12 @@ struct ErrorCard: View {
                     Button("닫기") { model.dismiss(job) }
                         .glassButton()
                         .controlSize(.large)
-                    Button("다시 시도") { model.retry(job) }
+                    Button { model.retry(job) } label: { ProminentLabel("다시 시도") }
                         .glassButton(prominent: true)
                         .tint(Theme.accent)
                         .controlSize(.large)
                 } else {
-                    Button("닫기") { model.dismiss(job) }
+                    Button { model.dismiss(job) } label: { ProminentLabel("닫기") }
                         .glassButton(prominent: true)
                         .tint(Theme.accent)
                         .controlSize(.large)

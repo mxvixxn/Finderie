@@ -10,13 +10,26 @@ enum Theme {
     static let sky = Color(red: 0x2F / 255, green: 0xA6 / 255, blue: 0xF2 / 255)
     /// 아이콘의 손잡이 고리 색
     static let skyLight = Color(red: 0x7C / 255, green: 0xCF / 255, blue: 1)
-    static let success = Color(red: 0x1B / 255, green: 0x7F / 255, blue: 0x45 / 255)
-    static let warning = Color(red: 0xA9 / 255, green: 0x4F / 255, blue: 0x06 / 255)
+    /// 성공 · 경고. 카드 위 작은 글자에도 쓰므로 라이트 · 다크에서 각각 읽히는 색을 쓴다 (대비 4.5:1 이상)
+    static let success = adaptive(light: (0x1B, 0x7F, 0x45), dark: (0x5A, 0xD0, 0x92))
+    static let warning = adaptive(light: (0xA9, 0x4F, 0x06), dark: (0xF5, 0xA3, 0x55))
 
     /// 카드 바탕 (라이트: 흰색, 다크: 짙은 회색)
     static let card = Color(nsColor: .controlBackgroundColor)
     /// 카드 테두리
     static let hairline = Color.primary.opacity(0.08)
+
+    private typealias RGB = (Int, Int, Int)
+
+    private static func adaptive(light: RGB, dark: RGB) -> Color {
+        func color(_ c: RGB) -> NSColor {
+            NSColor(srgbRed: CGFloat(c.0) / 255, green: CGFloat(c.1) / 255, blue: CGFloat(c.2) / 255, alpha: 1)
+        }
+        let (day, night) = (color(light), color(dark))
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? night : day
+        })
+    }
 }
 
 /// 앱 아이콘과 같은 지퍼 그림 (위가 진하고 아래로 갈수록 연한 이빨 + 하늘색 손잡이).
@@ -109,15 +122,29 @@ extension View {
         .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
     }
 
-    /// 유리 단추. prominent는 강조색이 채워진 주 단추.
+    /// 유리 단추. prominent는 강조색이 채워진 주 단추. 크기와 상관없이 모두 알약 모양이다 (macOS 26).
     @ViewBuilder
     func glassButton(prominent: Bool = false) -> some View {
         if #available(macOS 26, *) {
-            if prominent { buttonStyle(.glassProminent) } else { buttonStyle(.glass) }
+            if prominent {
+                // 시스템 강조 단추는 모서리가 네모나고 buttonBorderShape도 듣지 않아서, 옆 단추와 같은 알약으로 잘라 낸다
+                buttonStyle(.glassProminent).tint(Theme.accent).clipShape(Capsule())
+            } else {
+                buttonStyle(.glass).buttonBorderShape(.capsule)
+            }
         } else {
             if prominent { buttonStyle(.borderedProminent) } else { buttonStyle(.bordered) }
         }
     }
+}
+
+/// 글자 폭에 맞춘 강조 단추의 이름. 강조 단추는 좌우 여백이 좁아서 옆의 유리 단추와 비슷해지게 넓힌다.
+struct ProminentLabel: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View { Text(title).padding(.horizontal, 6) }
 }
 
 /// 아이콘만 있는 둥근 버튼 (취소 ✕, Finder에서 보기 등)

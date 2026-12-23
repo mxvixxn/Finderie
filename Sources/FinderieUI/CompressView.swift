@@ -85,26 +85,6 @@ struct CompressConfirmView: View {
             .pickerStyle(.menu)
             .card()
 
-            HStack(spacing: 8) {
-                Text("저장 위치").font(.callout).foregroundStyle(.secondary)
-                Button(draft.output.deletingLastPathComponent().lastPathComponent) {
-                    if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.output = picked }
-                }
-                .buttonStyle(.link)
-                .font(.callout)
-                .lineLimit(1).truncationMode(.middle)
-                .help(draft.output.path)
-                Spacer()
-                Button("취소") { model.compressDraft = nil }
-                    .keyboardShortcut(.cancelAction)
-                    .glassButton()
-                    .controlSize(.large)
-                Button("압축") { model.compressFromDraft(draft) }
-                    .keyboardShortcut(.defaultAction)
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .controlSize(.large)
-            }
         }
         .onChange(of: settings.excludeMacFiles) { _, on in draft.measure(excludeMacFiles: on) }
     }
@@ -117,5 +97,32 @@ struct CompressConfirmView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 44)
+    }
+}
+
+/// 아래에 고정된 줄: 저장 위치, 취소 · 압축
+struct CompressActions: View {
+    @ObservedObject var draft: CompressDraft
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("저장 위치").font(.callout).foregroundStyle(.secondary)
+            Button(draft.output.deletingLastPathComponent().lastPathComponent) {
+                if let picked = Panels.pickSaveURL(suggested: draft.output) { draft.output = picked }
+            }
+            .buttonStyle(.link)
+            .font(.callout)
+            .lineLimit(1).truncationMode(.middle)
+            .help(draft.output.path)
+            .controlSize(.regular)
+            Spacer()
+            Button("취소") { model.compressDraft = nil }
+                .keyboardShortcut(.cancelAction)
+                .glassButton()
+            Button { model.compressFromDraft(draft) } label: { ProminentLabel("압축") }
+                .keyboardShortcut(.defaultAction)
+                .glassButton(prominent: true)
+        }
     }
 }

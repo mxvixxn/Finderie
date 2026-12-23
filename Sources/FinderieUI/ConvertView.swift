@@ -156,7 +156,7 @@ struct ConvertFlow: View {
                     Text(convert.currentName.isEmpty ? "사진 \(items.count)장" : convert.currentName)
                         .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("멈추기") { convert.stop() }.controlSize(.small)
+                    Button("멈추기") { convert.stop() }.glassButton().controlSize(.small)
                 }
             }
             .padding(16)
@@ -248,6 +248,17 @@ struct ConvertReportView: View {
             .padding(.vertical, 12)
             .card()
 
+        }
+    }
+}
+
+/// 아래에 고정된 주 버튼: "JPG로 바꾸기"
+struct ConvertActions: View {
+    @ObservedObject var convert: ConvertModel
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        if case .ready(let items) = convert.phase, !items.isEmpty {
             Button {
                 convert.run(items)
             } label: {
@@ -255,8 +266,6 @@ struct ConvertReportView: View {
             }
             .keyboardShortcut(.defaultAction)
             .glassButton(prominent: true)
-            .tint(Theme.accent)
-            .controlSize(.large)
             .help("‘형식 바꾼 사진’ 폴더에 새로 만들어요. 원본은 그대로예요")
         }
     }

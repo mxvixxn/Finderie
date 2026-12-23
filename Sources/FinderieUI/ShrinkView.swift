@@ -192,7 +192,7 @@ struct ShrinkFlow: View {
                     Text(shrink.currentName.isEmpty ? " " : shrink.currentName)
                         .font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("멈추기") { shrink.stop() }.controlSize(.small)
+                    Button("멈추기") { shrink.stop() }.glassButton().controlSize(.small)
                 }
             }
             .padding(16)
@@ -277,33 +277,36 @@ struct ShrinkReportView: View {
                 .padding(.bottom, 2)
             }
 
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button {
-                        shrink.run(report, mode: .inPlace)
-                    } label: {
-                        Text("원본 바꾸기").frame(maxWidth: .infinity)
-                    }
-                    .glassButton()
-                    .help("줄인 파일로 바꾸고, 원래 파일은 휴지통으로 옮겨요")
+        }
+    }
+}
 
-                    Button {
-                        shrink.run(report, mode: .copy)
-                    } label: {
-                        Text("복사본 만들기").frame(maxWidth: .infinity)
-                    }
-                    .glassButton(prominent: true)
-                    .tint(Theme.accent)
-                    .help("‘용량 줄인 파일’ 폴더에 줄인 복사본을 만들어요. 원본은 그대로예요")
+/// 아래에 고정된 주 버튼: 원본 바꾸기 · 복사본 만들기
+struct ShrinkActions: View {
+    @ObservedObject var shrink: ShrinkModel
+
+    var body: some View {
+        if case .ready(let report) = shrink.phase, !report.items.isEmpty {
+            let chosen = shrink.enabled.intersection(report.kinds)
+            if chosen.isEmpty { ActionHint("줄일 종류를 하나 이상 켜 주세요") }
+            HStack(spacing: 8) {
+                Button {
+                    shrink.run(report, mode: .inPlace)
+                } label: {
+                    Text("원본 바꾸기").frame(maxWidth: .infinity)
                 }
-                .controlSize(.large)
-                .disabled(chosen.isEmpty)
-                if chosen.isEmpty {
-                    Text("줄일 종류를 하나 이상 켜 주세요")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
+                .glassButton()
+                .help("줄인 파일로 바꾸고, 원래 파일은 휴지통으로 옮겨요")
+
+                Button {
+                    shrink.run(report, mode: .copy)
+                } label: {
+                    Text("복사본 만들기").frame(maxWidth: .infinity)
                 }
+                .glassButton(prominent: true)
+                .help("‘용량 줄인 파일’ 폴더에 줄인 복사본을 만들어요. 원본은 그대로예요")
             }
+            .disabled(chosen.isEmpty)
         }
     }
 }
